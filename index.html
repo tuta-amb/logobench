@@ -13,7 +13,7 @@
     <div class="shell top-inner">
       <a class="wordmark" href="./" aria-label="LogoBench home"><img alt="" src="./mark.svg" width="27" height="27"> LogoBench<span>®<span class="sr-only"> (not really)</span></span></a>
       <nav aria-label="Sections"><a href="#arena">01 <span>Arena</span></a><a href="#results">02 <span>Results</span></a><a href="#method">03 <span>Methods</span></a></nav>
-      <span class="stamp">PREPRINT / LB·01</span>
+      <span class="stamp">EXPERIMENT / BLOOD WASM</span>
     </div>
   </header>
   <main class="shell">
@@ -85,7 +85,7 @@
       <div class="section-head"><span class="section-key">03 / METHODS</span><h2 id="method-title">The world model</h2><span class="section-note">LITERALLY JUST A PHYSICS MODEL</span></div>
       <div class="method-grid">
         <article class="data-panel rig-panel"><header><span class="micro">BENCH TEST / 26°</span><h3>Does it even roll?</h3><p>We put a disc and the actual OpenAI outline on a clean ramp at the Launch angle. The metric is motion at the point of contact divided by the body’s speed along the rail. Lower slip is more rolling.</p></header><div id="rig"></div><p class="micro rig-foot">TEST RUNS LOCALLY · MOVING CONTACT FRAMES ONLY</p></article>
-        <article class="data-panel"><header><span class="micro">METHOD / 01</span><h3>What we controlled for</h3></header><ul class="methods-list"><li>Equal mass and equal longest dimension. Collision shapes are convex hulls traced from the SVGs, not circles. Holes and concavities are filled.</li><li>Fixed timestep with the same physics in the spectator and batch modes. The seed shuffles all eight slots and sets offsets, angles and rotor phases.</li><li>Multiply machines and you may get tiny floating-point differences. Same build and runtime is the replay target.</li><li>Timing uses first downward center-of-mass crossings. DNFs are not given invented finish times. Exact finish ties go to the lower-numbered starting slot.</li></ul></article>
+        <article class="data-panel"><header><span class="micro">METHOD / 01</span><h3>What we controlled for</h3></header><ul class="methods-list"><li>Equal mass and equal longest dimension. Collision shapes are convex hulls traced from the SVGs, not circles. Holes and concavities are filled.</li><li>Blood 0.0.21 compiles the fixed-step collision solver to WebAssembly. The spectator and workers use the same module. The seed shuffles all eight slots and sets offsets, angles and rotor phases.</li><li>The Blood experiment models the same course with a different solver. Its replay seeds are not interchangeable with the main site.</li><li>Timing uses first downward center-of-mass crossings. DNFs are not given invented finish times. Exact finish ties go to the lower-numbered starting slot.</li></ul></article>
       </div>
       <div class="cards-heading"><h3>Model cards, but for logos</h3><span class="micro">ROLLABILITY INDEX = 4πA / P² · GEOMETRY ONLY</span></div>
       <div id="model-cards" class="model-cards"></div>

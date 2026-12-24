@@ -1,0 +1,47 @@
+name: Blood WASM experiment
+on:
+  push:
+    branches: [blood-wasm]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - name: Install the verified portable toolchains
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -eu
+          mkdir -p blood sdk
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.21/blood-0.0.21-linux-x86_64.tar.gz -o blood.tar.gz
+          curl -fsSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz -o sdk.tar.gz
+          sha256sum -c - <<'CHECKSUMS'
+          d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c  blood.tar.gz
+          92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72  sdk.tar.gz
+          CHECKSUMS
+          tar -xzf blood.tar.gz -C blood
+          tar -xzf sdk.tar.gz -C sdk --strip-components=1
+          {
+            printf 'BLOOD=%s/blood/blood\n' "$RUNNER_TEMP"
+            printf 'BLOOD_CC=%s/sdk/bin/clang\n' "$RUNNER_TEMP"
+            printf 'BLOOD_WASM_LD=%s/sdk/bin/wasm-ld\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - name: Run Blood VM tests
+        working-directory: blood
+        run: |
+          "$BLOOD" check
+          "$BLOOD" test --engine vm
+      - run: sh scripts/build-blood.sh
+      - run: git diff --exit-code -- src/bin/logo-physics.wasm
+      - run: bun test
+      - run: bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logobench-blood-preview
+          path: dist

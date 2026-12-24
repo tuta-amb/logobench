@@ -4,7 +4,10 @@ import type { Surface } from './course'
 import type { Trial } from './stats'
 
 self.onmessage = async ({ data }: MessageEvent<{ base: number; first: number; end: number; stride: number; surface: Surface }>) => {
-  await loadBlood()
+  try { await loadBlood() } catch {
+    self.postMessage({ error: 'Blood WASM could not start in a batch worker' })
+    return
+  }
   const { base, first, end, stride, surface } = data
   let pending: Trial[] = []
   for (let i = first; i < end; i += stride) {

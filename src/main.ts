@@ -20,7 +20,11 @@ const parseSeed = (value: string | null) => value && /^\d+$/.test(value) && Numb
 const parseSurface = (value: string | null): Surface => value && Object.hasOwn(GRIP, value) ? value as Surface : 'track'
 seedField.value = String(parseSeed(url.searchParams.get('seed')))
 surfaceField.value = parseSurface(url.searchParams.get('surface'))
-await loadBlood()
+await loadBlood().catch(error => {
+  stageMode.textContent = 'BLOOD WASM COULD NOT START'
+  play.disabled = true; get<HTMLButtonElement>('run').disabled = true
+  throw error
+})
 let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value)
 let sim = race(seed, surface), playing = false, timeCredit = 0, lastFrame = 0, camera = 0, frame = 0, lastBoardAt = -1
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -67,7 +71,8 @@ function render(at: number) {
   lastFrame = at
   if (playing) {
     timeCredit += elapsed * Number(speedField.value)
-    while (timeCredit >= DT && !sim.done()) { sim.step(); timeCredit -= DT }
+    const steps = Math.floor(timeCredit / DT)
+    if (steps) { sim.step(steps); timeCredit -= steps * DT }
     if (sim.done()) { playing = false; refreshState(); refreshBoard() }
   }
   clock.textContent = sim.seconds.toFixed(2)
@@ -142,8 +147,9 @@ function launch() {
     for (let i = 0, stride = active; i < stride; i++) {
       const worker = new Worker(new URL('./batch.worker.ts', import.meta.url), { type: 'module' })
       jobs.push(worker)
-      worker.onmessage = ({ data }: MessageEvent<{ trials: Trial[]; done: boolean }>) => {
+      worker.onmessage = ({ data }: MessageEvent<{ trials: Trial[]; done: boolean } | { error: string }>) => {
         if (runId !== generation) return
+        if ('error' in data) { endBatch(data.error); return }
         trials.push(...data.trials)
         progress.value = trials.length
         batchStatus.textContent = `Running · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
