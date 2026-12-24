@@ -1,0 +1,289 @@
+namespace logobench;
+
+const INK: u32 = 0x232e29
+const BASE: u32 = 0xcfe6e3
+const OUTSIDE: u32 = 0x28342e
+const LIVE: u32 = 0x69e9cd
+const SPRITE: u64 = 64
+const TRACK_W: f64 = 14.0
+const TRACK_H: f64 = 47.0
+
+struct View {
+    width: i32,
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+    ox: f64,
+    oy: f64,
+    scale: f64,
+}
+
+fn rgba(rgb: u32) -> u32 { rgb | 0xff000000 }
+fn point(v: View, x: f64, y: f64) -> V { vec(v.ox + x * v.scale, v.oy + y * v.scale) }
+
+fn blend(mut pixels: [u32], k: u64, rgb: u32, alpha: u32) {
+    if alpha == 0 { return }
+    if alpha >= 255 { pixels[k] = rgba(rgb); return }
+    let old = pixels[k]
+    let inv = 255 - alpha
+    let r = ((rgb & 255) * alpha + (old & 255) * inv + 127) / 255
+    let g = (((rgb >> 8) & 255) * alpha + ((old >> 8) & 255) * inv + 127) / 255
+    let b = (((rgb >> 16) & 255) * alpha + ((old >> 16) & 255) * inv + 127) / 255
+    pixels[k] = rgba(r | (g << 8) | (b << 16))
+}
+
+fn box_px(mut p: [u32], v: View, a: V, b: V, rgb: u32) {
+    let x0 = std.num.max(v.left, std.f64.floor(a.x).to_i32())
+    let x1 = std.num.min(v.right, std.f64.ceil(b.x).to_i32())
+    let y0 = std.num.max(v.top, std.f64.floor(a.y).to_i32())
+    let y1 = std.num.min(v.bottom, std.f64.ceil(b.y).to_i32())
+    if x0 >= x1 || y0 >= y1 { return }
+    for y in y0..y1 {
+        let k = (y * v.width + x0).to_u64()
+        for x in x0..x1 { p[k] = rgba(rgb); k += 1 }
+    }
+}
+
+fn box_world(mut p: [u32], v: View, x: f64, y: f64, w: f64, h: f64, rgb: u32) {
+    box_px(mut p, v, point(v, x, y), point(v, x + w, y + h), rgb)
+}
+
+// Scan a row-sized bounding box instead of the rectangle around a long diagonal.
+fn stroke(mut p: [u32], v: View, a: V, b: V, r: f64, rgb: u32) {
+    let extra = r + 0.8
+    let y0 = std.num.max(v.top, std.f64.floor(std.num.min(a.y, b.y) - extra).to_i32())
+    let y1 = std.num.min(v.bottom, std.f64.ceil(std.num.max(a.y, b.y) + extra).to_i32())
+    if y0 >= y1 { return }
+    let d = minus(b, a)
+    let inv = 1.0 / std.num.max(0.00001, dot(d, d))
+    let full = std.num.max(0.0, r - 0.55)
+    for y in y0..y1 {
+        let py = y.to_f64() + 0.5
+        let tx0 = if std.f64.abs(d.y) < 0.00001 { 0.0 } else { std.num.clamp((py - extra - a.y) / d.y, 0.0, 1.0) }
+        let tx1 = if std.f64.abs(d.y) < 0.00001 { 1.0 } else { std.num.clamp((py + extra - a.y) / d.y, 0.0, 1.0) }
+        let xa = a.x + d.x * tx0
+        let xb = a.x + d.x * tx1
+        let x0 = std.num.max(v.left, std.f64.floor(std.num.min(xa, xb) - extra).to_i32())
+        let x1 = std.num.min(v.right, std.f64.ceil(std.num.max(xa, xb) + extra).to_i32())
+        if x0 < x1 {
+            for x in x0..x1 {
+                let delta = vec(x.to_f64() + 0.5 - a.x, py - a.y)
+                let normal = minus(delta, mul(d, std.num.clamp(dot(delta, d) * inv, 0.0, 1.0)))
+                let dd = dot(normal, normal)
+                let k = (y * v.width + x).to_u64()
+                if dd <= full * full { p[k] = rgba(rgb) }
+                else if dd < extra * extra {
+                    let aa = std.num.clamp(r + 0.55 - std.f64.sqrt(dd), 0.0, 1.0)
+                    blend(mut p, k, rgb, (255.0 * aa).to_u32())
+                }
+            }
+        }
+    }
+}
+
+fn line(mut p: [u32], v: View, a: V, b: V, width: f64, rgb: u32) {
+    stroke(mut p, v, point(v, a.x, a.y), point(v, b.x, b.y), std.num.max(0.35, width * v.scale * 0.5), rgb)
+}
+
+fn disc(mut p: [u32], v: View, x: f64, y: f64, r: f64, rgb: u32) {
+    let a = point(v, x, y)
+    stroke(mut p, v, a, a, std.num.max(0.35, r * v.scale), rgb)
+}
+
+fn wedge(mut p: [u32], v: View, corners: [V; 4]) {
+    let lo = std.num.min(std.num.min(corners[0].y, corners[1].y), std.num.min(corners[2].y, corners[3].y))
+    let hi = std.num.max(std.num.max(corners[0].y, corners[1].y), std.num.max(corners[2].y, corners[3].y))
+    let y0 = std.num.max(v.top, std.f64.floor(v.oy + v.scale * lo).to_i32())
+    let y1 = std.num.min(v.bottom, std.f64.ceil(v.oy + v.scale * hi).to_i32())
+    if y0 < y1 {
+        for y in y0..y1 {
+            let yy = (y.to_f64() + 0.5 - v.oy) / v.scale
+            let left = 99.0
+            let right = -99.0
+            for i in 0..4 {
+                let a = corners[i]
+                let b = corners[(i + 1) % 4]
+                if (a.y <= yy && b.y > yy) || (b.y <= yy && a.y > yy) {
+                    let x = a.x + (b.x - a.x) * (yy - a.y) / (b.y - a.y)
+                    left = std.num.min(left, x)
+                    right = std.num.max(right, x)
+                }
+            }
+            if left < right { box_px(mut p, v, vec(v.ox + left * v.scale, y.to_f64()), vec(v.ox + right * v.scale, (y + 1).to_f64()), 0xa7c1bb) }
+        }
+    }
+    for i in 0..4 { line(mut p, v, corners[i], corners[(i + 1) % 4], 0.065, INK) }
+}
+
+// Tiny 5x7 bitmap glyphs for the timing marks. No browser font APIs on the track.
+const GLYPHS: [u64; 26] = [
+    0x4631fc62e, 0x3e317c62f, 0x78210843e, 0x3e318c62f, 0x7c217843f, 0x04217843f, 0x7a31e843e,
+    0x4631fc631, 0x7c842109f, 0x19294211c, 0x452519531, 0x7c2108421, 0x4631ad771, 0x4631cd671,
+    0x3a318c62e, 0x04217c62f, 0x59368c62e, 0x45257c62f, 0x3e107043e, 0x10842109f, 0x3a318c631,
+    0x11518c631, 0x2aab5c631, 0x462a22a31, 0x108422a31, 0x7c222221f,
+]
+const DIGITS: [u64; 6] = [0x3a33ae62e, 0x3884210c4, 0x7c222222e, 0x3e107420f, 0x211fa98c4, 0x3e107843f]
+
+fn label(mut p: [u32], v: View, row: [u64; 11], x: f64, y: f64) {
+    let unit = 0.037
+    if unit * v.scale < 0.75 { return }
+    for j in 0..11 {
+        for i in 0..35 {
+            if row[j] & (1 << i) != 0 {
+                box_world(mut p, v, x + (j * 6 + i % 5).to_f64() * unit, y + (i / 5).to_f64() * unit, unit * 0.83, unit * 0.83, 0x4b6359)
+            }
+        }
+    }
+}
+
+fn scenery(mut p: [u32], v: View, art: [f64], gates: [f64], frame: [f64], mini: bool) {
+    box_world(mut p, v, 0.0, 0.0, TRACK_W, TRACK_H, BASE)
+    if !mini {
+        for y in 1..47 { for x in 1..14 { disc(mut p, v, x.to_f64(), y.to_f64(), 0.022, 0x9bb3ae) } }
+    }
+    for i in 0..5 {
+        let y = gates[i]
+        if !mini { label(mut p, v, [GLYPHS[18], GLYPHS[4], GLYPHS[2], GLYPHS[19], GLYPHS[14], GLYPHS[17], 0, DIGITS[0], DIGITS[i + 1], 0, 0], 0.4, y - 0.41) }
+        for j in 0..56 {
+            let x = j.to_f64() * 0.25
+            line(mut p, v, vec(x, y), vec(x + 0.115, y), 0.021, 0x8ca6a0)
+        }
+    }
+    for i in 0..56 {
+        for j in 0..2 {
+            let rgb = if (i + j) % 2 == 0 { INK } else { 0xecfbfb }
+            box_world(mut p, v, i.to_f64() * 0.25, 44.75 + j.to_f64() * 0.25, 0.25, 0.25, rgb)
+        }
+    }
+    if !mini { label(mut p, v, [GLYPHS[19], GLYPHS[8], GLYPHS[12], GLYPHS[8], GLYPHS[13], GLYPHS[6], 0, GLYPHS[1], GLYPHS[4], GLYPHS[0], GLYPHS[12]], 0.4, 45.39) }
+    line(mut p, v, vec(0.0, 0.0), vec(0.0, TRACK_H), 0.09, INK)
+    line(mut p, v, vec(TRACK_W, 0.0), vec(TRACK_W, TRACK_H), 0.09, INK)
+    line(mut p, v, vec(0.0, 46.65), vec(TRACK_W, 46.65), 0.14, INK)
+    // Scene command encoding: kind + eight numeric parameters per record.
+    for i in 11..(art.len() / 9) {
+        let j = i * 9
+        let kind = art[j].to_u32()
+        let x = art[j + 1]
+        let y = art[j + 2]
+        let u = art[j + 3]
+        let b = art[j + 4]
+        if kind == 1 {
+            line(mut p, v, vec(x, y + 0.12), vec(u, b + 0.12), 0.29, 0x81978f)
+            line(mut p, v, vec(x, y), vec(u, b), 0.18, INK)
+            if art[j + 5] > 0.0 { disc(mut p, v, u, b, 0.10, INK); disc(mut p, v, u, b, 0.076, LIVE) }
+        } else if kind == 2 {
+            wedge(mut p, v, [vec(x, y), vec(u, b), vec(art[j + 5], art[j + 6]), vec(art[j + 7], art[j + 8])])
+        } else if kind == 3 {
+            disc(mut p, v, x, y, u + 0.017, INK)
+            disc(mut p, v, x, y, u - 0.017, LIVE)
+            disc(mut p, v, x, y, u * 0.27, INK)
+        }
+    }
+    for i in 0..3 {
+        let j = (8 + i) * FRAME_WIDTH
+        let c = vec(frame[j], frame[j + 1])
+        let a = frame[j + 4]
+        let r = art[(8 + i) * 9] * 0.5 - 0.11
+        let d = vec(std.f64.cos(a) * r, std.f64.sin(a) * r)
+        line(mut p, v, minus(c, d), plus(c, d), 0.22, 0x2542a4)
+        disc(mut p, v, c.x, c.y, 0.21, INK)
+        disc(mut p, v, c.x, c.y, 0.18, 0x6fb1f6)
+        disc(mut p, v, c.x, c.y, 0.054, INK)
+    }
+}
+
+fn racer(mut p: [u32], v: View, config: [f64], frame: [f64], art: [f64], atlas: [u32], id: u64, hulls: bool) {
+    let offset = id * FRAME_WIDTH
+    let co = config[id * SHAPE_WIDTH + 4]
+    let si = config[id * SHAPE_WIDTH + 5]
+    let angle = frame[offset + 4]
+    let c = std.f64.cos(angle)
+    let s = std.f64.sin(angle)
+    let cx = frame[offset] - co * c + si * s
+    let cy = frame[offset + 1] - co * s - si * c
+    let k = id * 9
+    let ix = art[k]
+    let iy = art[k + 1]
+    let iw = art[k + 2]
+    let ih = art[k + 3]
+    let mid = point(v, cx + (ix + iw * 0.5) * c - (iy + ih * 0.5) * s, cy + (ix + iw * 0.5) * s + (iy + ih * 0.5) * c)
+    let rx = (iw * std.f64.abs(c) + ih * std.f64.abs(s)) * v.scale * 0.5
+    let ry = (iw * std.f64.abs(s) + ih * std.f64.abs(c)) * v.scale * 0.5
+    let x0 = std.num.max(v.left, std.f64.floor(mid.x - rx).to_i32())
+    let x1 = std.num.min(v.right, std.f64.ceil(mid.x + rx).to_i32())
+    let y0 = std.num.max(v.top, std.f64.floor(mid.y - ry).to_i32())
+    let y1 = std.num.min(v.bottom, std.f64.ceil(mid.y + ry).to_i32())
+    let base = id * SPRITE * SPRITE
+    let sprite_w = SPRITE.to_f64() / (v.scale * iw)
+    let sprite_h = SPRITE.to_f64() / (v.scale * ih)
+    let opacity: u32 = if frame[offset + 10] < 0.0 { 255 } else { 189 }
+    if x0 < x1 && y0 < y1 {
+        for y in y0..y1 {
+            let dy = y.to_f64() + 0.5 - mid.y
+            for x in x0..x1 {
+                let dx = x.to_f64() + 0.5 - mid.x
+                let sx = (dx * c + dy * s) * sprite_w + 32.0
+                let sy = (-dx * s + dy * c) * sprite_h + 32.0
+                if sx >= 0.0 && sx < 64.0 && sy >= 0.0 && sy < 64.0 {
+                    let rgba = atlas[base + sy.to_u64() * SPRITE + sx.to_u64()]
+                    blend(mut p, (y * v.width + x).to_u64(), rgba, (rgba >> 24) * opacity / 255)
+                }
+            }
+        }
+    }
+    if hulls {
+        let q = id * SHAPE_WIDTH
+        let n = config[q].to_u64()
+        for i in 0..n {
+            let a = q + 8 + 2 * i
+            let b = q + 8 + 2 * ((i + 1) % n)
+            let x = config[a]; let y = config[a + 1]
+            let u = config[b]; let w = config[b + 1]
+            line(mut p, v, vec(frame[offset] + x * c - y * s, frame[offset + 1] + x * s + y * c),
+                vec(frame[offset] + u * c - w * s, frame[offset + 1] + u * s + w * c), 0.03, 0x183c26)
+        }
+    }
+}
+
+fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool) {
+    scenery(mut p, v, art, gates, frame, mini)
+    for i in 0..8 { racer(mut p, v, config, frame, art, atlas, i, hulls) }
+}
+
+@export("logo_render")
+pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64], gates: [f64], width: i32, height: i32, density: f64, target: f64, flags: u32) -> u32 {
+    if width < 1 || width > 4096 || height < 1 || height > 4096 || density <= 0.0 || p.len() < (width * height).to_u64()
+        || frame.len() < 11 * FRAME_WIDTH || config.len() < 11 * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < 8 * SPRITE * SPRITE || art.len() < 11 * 9 { return 0 }
+    let overview = flags & 1 != 0
+    let hulls = flags & 2 != 0
+    for i in 0..(width * height).to_u64() { p[i] = rgba(OUTSIDE) }
+    let w = width.to_f64()
+    let h = height.to_f64()
+    let side = if w / density >= 640.0 { 52.0 * density } else { 0.0 }
+    let scale = std.num.min((w - 2.0 * side) / TRACK_W, h / (if overview { TRACK_H } else { 13.1 }))
+    if scale <= 0.0 { return 1 }
+    let show = h / scale
+    let camera = if overview { std.num.min(0.0, (TRACK_H - show) / 2.0) } else { std.num.max(0.0, std.num.min(TRACK_H - show, target - show * 0.44)) }
+    let left = (w - TRACK_W * scale) * 0.5
+    let v = View { width: width, left: std.f64.floor(left).to_i32(), right: std.f64.ceil(w - left).to_i32(), top: 0, bottom: height, ox: left, oy: -camera * scale, scale: scale }
+    paint_world(mut p, v, config, frame, gates, art, atlas, false, hulls)
+    if side > 0.0 && !overview && h > 64.0 * density {
+        let ms = std.num.min(2.56 * density, (h - 48.0 * density) / TRACK_H)
+        let mw = TRACK_W * ms
+        let ml = w - (side + mw) * 0.5
+        let mt = 23.0 * density
+        let m = View { width: width, left: std.f64.floor(ml).to_i32(), right: std.f64.ceil(ml + mw).to_i32(), top: std.f64.floor(mt).to_i32(), bottom: std.f64.ceil(mt + TRACK_H * ms).to_i32(), ox: ml, oy: mt, scale: ms }
+        paint_world(mut p, m, config, frame, gates, art, atlas, true, false)
+        let border = View { width: width, left: 0, right: width, top: 0, bottom: height, ox: 0.0, oy: 0.0, scale: 1.0 }
+        let y = mt + camera * ms
+        let b = y + std.num.min(show, TRACK_H) * ms
+        let l = ml - density
+        let r = ml + mw + density
+        stroke(mut p, border, vec(l,y), vec(r,y), 0.55 * density, 0x79eed9)
+        stroke(mut p, border, vec(l,b), vec(r,b), 0.55 * density, 0x79eed9)
+        stroke(mut p, border, vec(l,y), vec(l,b), 0.55 * density, 0x79eed9)
+        stroke(mut p, border, vec(r,y), vec(r,b), 0.55 * density, 0x79eed9)
+    }
+    1
+}

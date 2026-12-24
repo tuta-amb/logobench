@@ -1,6 +1,6 @@
 # LogoBench / Blood WASM experiment
 
-This branch replaces the race engine with Blood 0.0.21 compiled to WASM. The TypeScript/Planck version stays deployed from `main`; see [the experiment and toolchain notes](blood/NOTES.md).
+This branch runs the physics, renderer, spectator timing and batch statistics in Blood 0.0.21 compiled to WASM. The browser shell blits the Blood framebuffer and keeps the controls and tables as HTML. The TypeScript/Planck version stays deployed from `main`; see [the experiment and toolchain notes](blood/NOTES.md).
 
 Eight AI logos, one gravity track. An interactive riff on [Adam Holter’s LogoBench](https://x.com/AdamHoltererer/status/2135527485832081493?s=20), measuring the logos under a simulated physics model, not the models behind them.
 

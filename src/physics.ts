@@ -1,40 +1,32 @@
-import { FRAME_WIDTH, SHAPE_WIDTH, STEP, TRIAL_CUTOFF, bloodWorld } from './blood-abi'
-import { GRIP, bats, sections, type Surface } from './course'
-import { layout, logos, raceFixtures } from './rigid-layout'
+import { FRAME_WIDTH, STEP, TRIAL_CUTOFF, bloodWorld, seedAt } from './blood-abi'
+import { GRIP, type Surface } from './course'
 
 export const DT = STEP
 export const LIMIT_SECONDS = TRIAL_CUTOFF * STEP
-export const N = logos.length
+export const N = 8
 const TAU = Math.PI * 2
-const gates = Float64Array.from(sections.map(({ end }) => end))
-const { config, state } = layout(raceFixtures)
 
-export function trialSeed(first: number, index: number) { return (first + Math.imul(0x9e3779b9, index)) >>> 0 }
+export const trialSeed = seedAt
 export type Result = { lane: number; splits: number[]; finish: number | null; turns: number; peakSpeed: number }
 
 export function race(seed: number, surface: Surface) {
-  const world = bloodWorld(config, state, gates, N, N + bats.length, GRIP[surface])
+  const world = bloodWorld(0, GRIP[surface])
   world.seed(seed)
   let tick = 0
   const done = () => tick >= TRIAL_CUTOFF || entrants.every(e => e.finish !== null)
-  const body = (id: number) => {
-    const p = id * FRAME_WIDTH, c = id * SHAPE_WIDTH
-    return {
-      getWorldCenter() { const frame = world.frame(); return { x: frame[p], y: frame[p + 1] } },
-      getPosition() {
-        const frame = world.frame(), a = frame[p + 4]
-        const cx = config[c + 4], cy = config[c + 5]
-        return { x: frame[p] - cx * Math.cos(a) + cy * Math.sin(a), y: frame[p + 1] - cx * Math.sin(a) - cy * Math.cos(a) }
-      },
-      getAngle: () => world.frame()[p + 4],
-    }
-  }
-  const entrants = logos.map((_, id) => ({ body: body(id), lane: world.frame()[id * FRAME_WIDTH + 6], get finish() {
+  const entrants = Array.from({ length: N }, (_, id) => ({ lane: world.frame()[id * FRAME_WIDTH + 6], get finish() {
     const t = world.frame()[id * FRAME_WIDTH + 10]
     return t < 0 ? null : t
   } }))
   return {
-    entrants, rotors: bats.map((_, i) => body(N + i)), get seconds() { return tick * STEP }, done,
+    entrants, get seconds() { return tick * STEP }, done,
+    spectate(elapsed: number, speed: number, run: boolean, reduced: boolean) {
+      const view = world.spectate(elapsed, speed, run, reduced)
+      tick = view[0]
+      return { finished: view[2], target: view[3], complete: view[4] > 0, sector: view[5], settling: view[6] > 0,
+        time: view[7], ids: view.subarray(8, 16), progress: view.subarray(16) }
+    },
+    render: world.render, roundness: world.roundness, snapshot: () => world.frame().slice(),
     step(steps = 1) { if (!done()) tick = world.advance(tick, steps) },
     results(): Result[] {
       const frame = world.frame()

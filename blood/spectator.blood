@@ -1,0 +1,56 @@
+namespace logobench;
+
+const VIEW_LEN: u64 = 24
+
+// The host owns animation callbacks; Blood owns time credit, stepping, the camera target and rank.
+@export("logo_spectate")
+pub fn spectate(config: [f64], mut frame: [f64], gates: [f64], mut view: [f64], mu: f64,
+    elapsed: f64, speed: f64, run: u32, reduced: u32) -> u32 {
+    if view.len() < VIEW_LEN || frame.len() < 11 * FRAME_WIDTH || gates.len() < 6 { return 0 }
+    let tick = view[0].to_u32()
+    let dt = std.num.clamp(elapsed, 0.0, 0.057)
+    let finished = view[2].to_u32()
+    if run == 1 && tick < LIMIT && finished < 8 {
+        let credit = view[1] + dt * std.num.clamp(speed, 0.5, 4.0)
+        let steps = (credit / STEP).to_u32()
+        if steps > 0 { tick = advance(config, mut frame, gates, tick, steps, 8, 11, (config.len() / SHAPE_WIDTH).to_u32(), mu, 0) }
+        view[0] = tick.to_f64()
+        view[1] = std.num.max(0.0, credit - steps.to_f64() * STEP)
+    }
+    let used: [bool; 8] = [false; 8]
+    let lead = -100.0
+    let follow = -100.0
+    let done: u32 = 0
+    for i in 0..8 {
+        let p = i * FRAME_WIDTH
+        follow = std.num.max(follow, frame[p + 1])
+        if frame[p + 10] < 0.0 { lead = std.num.max(lead, frame[p + 1]) } else { done += 1 }
+    }
+    let target = if reduced > 0 { follow } else { view[3] + (follow - view[3]) * (1.0 - std.f64.exp(-12.0 * dt)) }
+    let sector: u64 = 0
+    if done < 8 { while sector < 5 && lead >= gates[sector] { sector += 1 } } else { sector = 5 }
+    view[2] = done.to_f64()
+    view[3] = target
+    view[4] = if tick >= LIMIT || done >= 8 { 1.0 } else { 0.0 }
+    view[5] = sector.to_f64()
+    view[6] = if std.f64.abs(target - follow) > 0.015 { 1.0 } else { 0.0 }
+    view[7] = tick.to_f64() * STEP
+    for rank in 0..8 {
+        let best: u64 = 0
+        let key = 1.0e12
+        let lane = 99.0
+        for i in 0..8 {
+            if !used[i] {
+                let p = i * FRAME_WIDTH
+                let slot = frame[p + 6]
+                let t = frame[p + 10]
+                let k = if tick == 0 { slot } else if t >= 0.0 { t } else { 10000.0 - frame[p + 1] }
+                if k < key || (k == key && t >= 0.0 && slot < lane) { key = k; lane = slot; best = i }
+            }
+        }
+        used[best] = true
+        view[8 + rank] = best.to_f64()
+        view[16 + rank] = std.f64.round(100.0 * std.num.min(1.0, frame[best * FRAME_WIDTH + 1] / gates[5]))
+    }
+    1
+}

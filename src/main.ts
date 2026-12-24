@@ -1,12 +1,12 @@
-import { loadBlood } from "./blood-abi"
+import { loadArt, loadBlood } from "./blood-abi"
 import '@fontsource-variable/space-grotesk/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
-import { GRIP, HEIGHT, sections, type Surface } from './course'
+import { GRIP, sections, type Surface } from './course'
 import { cards, dashboard, get, logo, rig, seconds } from './dashboard'
-import { DT, race } from './physics'
-import { images, painter } from './render'
+import { race } from './physics'
+import { painter } from './render'
 import { roster } from './roster'
 import type { Trial } from './stats'
 
@@ -20,13 +20,14 @@ const parseSeed = (value: string | null) => value && /^\d+$/.test(value) && Numb
 const parseSurface = (value: string | null): Surface => value && Object.hasOwn(GRIP, value) ? value as Surface : 'track'
 seedField.value = String(parseSeed(url.searchParams.get('seed')))
 surfaceField.value = parseSurface(url.searchParams.get('surface'))
-await loadBlood().catch(error => {
+await loadBlood().then(() => loadArt()).catch(error => {
   stageMode.textContent = 'BLOOD WASM COULD NOT START'
   play.disabled = true; get<HTMLButtonElement>('run').disabled = true
   throw error
 })
 let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value)
-let sim = race(seed, surface), playing = false, timeCredit = 0, lastFrame = 0, camera = 0, frame = 0, lastBoardAt = -1
+let sim = race(seed, surface), playing = false, lastFrame = 0, frame = 0, lastBoardAt = -1
+const roundness = roster.map((_, id) => sim.roundness(id))
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 get('sectors').innerHTML = sections.map(({ id, name, detail }) => `<div title="${detail}"><span>${id}</span><strong>${name}</strong><span class="sr-only">${detail}</span></div>`).join('')
@@ -37,22 +38,17 @@ function replaceURL() {
   history.replaceState(null, '', link)
 }
 
-function refreshBoard() {
-  const slots = sim.entrants.map(({ body, finish, lane }, id) => ({ id, finish, lane, y: body.getWorldCenter().y }))
-  const finished = slots.filter(r => r.finish !== null).sort((a, b) => a.finish! - b.finish! || a.lane - b.lane)
-  const scores = sim.seconds === 0 ? slots.sort((a, b) => a.lane - b.lane)
-    : [...finished, ...slots.filter(r => r.finish === null).sort((a, b) => b.y - a.y)]
-  const leadY = finished.length === roster.length ? HEIGHT : Math.max(...scores.filter(x => x.finish === null).map(({ y }) => y))
-  const currentSector = sections.find(({ end }) => leadY < end) ?? sections.at(-1)!
+function refreshBoard(view = sim.spectate(0, 1, false, false)) {
+  const currentSector = sections[view.sector]
+  const scores = Array.from(view.ids, (id, rank) => ({ id, ...sim.entrants[id], pct: view.progress[rank] }))
   const sectorLabel = get('sector-label')
   sectorLabel.textContent = `${currentSector.id} / ${currentSector.name}`
-  get('completed').textContent = `${finished.length} / ${slots.length} FINISHED`
-  get('standings').innerHTML = scores.map(({ id, finish, lane, y }, rank) => {
-    const pct = Math.round(100 * Math.min(1, y / sections.at(-1)!.end))
+  get('completed').textContent = `${view.finished} / ${roster.length} FINISHED`
+  get('standings').innerHTML = scores.map(({ id, finish, lane, pct }, rank) => {
     return `<div class="standing"><span class="position">${String(rank + 1).padStart(2, '0')}</span>${logo(id)}<span class="standing-brand"><strong>${roster[id].name}</strong><small>GRID ${String(lane + 1).padStart(2, '0')}</small></span><span class="standing-value">${finish !== null ? seconds(finish) : sim.done() ? 'DNF' : sim.seconds === 0 ? '–' : `${pct}%`}</span></div>`
   }).join('')
   const messages = ['“The start order is randomized. The laws of motion declined to comment.”', '“Teams are reminded that their logos may not appeal a collision.”', '“We have added agentic behavior. The agents are the bats.”', '“Several logos are currently pivoting.”', '“All entrants must fit inside the context window.”', '“The timing beam is not an LLM judge.”']
-  get('director').textContent = sim.done() ? (finished[0] ? `“${roster[finished[0].id].name} wins in ${seconds(finished[0].finish)}. This does not constitute investment advice.”` : '“Nobody crossed the finish. The research remains inconclusive.”') : messages[Number(currentSector.id) - 1]
+  get('director').textContent = sim.done() ? (view.finished ? `“${roster[scores[0].id].name} wins in ${seconds(scores[0].finish)}. This does not constitute investment advice.”` : '“Nobody crossed the finish. The research remains inconclusive.”') : messages[Number(currentSector.id) - 1]
   const sectorNodes = get('sectors').children
   for (const [i, node] of Array.from(sectorNodes).entries()) node.classList.toggle('current-sector', i === Number(currentSector.id) - 1)
 }
@@ -67,32 +63,25 @@ function refreshState() {
 }
 function render(at: number) {
   frame = 0
-  const elapsed = lastFrame ? Math.min(0.057, (at - lastFrame) * 0.001) : 0
+  const elapsed = lastFrame ? (at - lastFrame) * 0.001 : 0
   lastFrame = at
-  if (playing) {
-    timeCredit += elapsed * Number(speedField.value)
-    const steps = Math.floor(timeCredit / DT)
-    if (steps) { sim.step(steps); timeCredit -= steps * DT }
-    if (sim.done()) { playing = false; refreshState(); refreshBoard() }
-  }
-  clock.textContent = sim.seconds.toFixed(2)
-  const leading = Math.max(...sim.entrants.map(({ body }) => body.getWorldCenter().y))
-  camera = reducedMotion.matches ? leading : camera + (leading - camera) * (1 - Math.exp(-12 * elapsed))
-  draw(sim, camera, overviewField.checked, hullsField.checked)
-  if (sim.seconds - lastBoardAt > 0.18) { refreshBoard(); lastBoardAt = sim.seconds }
-  if (playing || Math.abs(leading - camera) > 0.015) requestDraw()
+  const view = sim.spectate(elapsed, Number(speedField.value), playing, reducedMotion.matches)
+  if (playing && view.complete) { playing = false; refreshState(); refreshBoard(view) }
+  clock.textContent = view.time.toFixed(2)
+  if (view.time - lastBoardAt > 0.18) { refreshBoard(view); lastBoardAt = view.time }
+  draw(sim, view.target, overviewField.checked, hullsField.checked)
+  if (playing || view.settling) requestDraw()
 }
 function requestDraw() { if (!frame) frame = requestAnimationFrame(render) }
 function reset(updateURL = true) {
   seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value)
   seedField.value = String(seed)
   sim.dispose()
-  sim = race(seed, surface); playing = false; timeCredit = 0; lastFrame = 0; camera = 1; lastBoardAt = -1
+  sim = race(seed, surface); playing = false; lastFrame = 0; lastBoardAt = -1
   if (updateURL) replaceURL()
   refreshState(); refreshBoard(); requestDraw()
 }
 new ResizeObserver(requestDraw).observe(canvas)
-images.forEach(image => image.addEventListener('load', requestDraw))
 play.addEventListener('click', () => {
   if (sim.done()) reset()
   playing = !playing; lastFrame = 0; refreshState(); requestDraw()
@@ -129,7 +118,7 @@ function endBatch(message: string) {
   generation++
   jobs.forEach(worker => worker.terminate()); jobs = []
   run.disabled = false; stop.hidden = true; csv.hidden = !trials.length
-  if (trials.length) dashboard(trials, batchSeed, batchSurface, target)
+  if (trials.length) dashboard(trials, batchSeed, batchSurface, target, roundness)
   batchStatus.textContent = `${message} · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
 }
 function launch() {
@@ -153,7 +142,7 @@ function launch() {
         trials.push(...data.trials)
         progress.value = trials.length
         batchStatus.textContent = `Running · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
-        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target); lastDashboard = performance.now() }
+        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target, roundness); lastDashboard = performance.now() }
         if (data.done && --active === 0) endBatch('Complete')
       }
       worker.onerror = () => { if (runId === generation) endBatch('Worker failed; batch incomplete') }
@@ -180,4 +169,4 @@ csv.addEventListener('click', () => {
 
 reset(false)
 rig()
-cards()
+cards(roundness)

@@ -37,8 +37,10 @@ jobs:
         run: |
           "$BLOOD" check
           "$BLOOD" test --engine vm
+      - run: bun scripts/build-fixtures.ts
       - run: sh scripts/build-blood.sh
-      - run: git diff --exit-code -- src/bin/logo-physics.wasm
+      - run: bun scripts/build-art.ts
+      - run: git diff --exit-code -- src/bin/ src/fixtures.ts blood/fixtures.blood
       - run: bun test
       - run: bun run build
       - uses: actions/upload-artifact@v4
