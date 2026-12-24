@@ -203,7 +203,8 @@ progress { flex: 1; min-width: 4rem; accent-color: #637822; height: .5rem; }
   .track-module { border-right: 0; }
   .track-header { min-height: 50px; padding: .42rem .55rem; }
   #track { height: clamp(262px, 86vw, 414px); }
-  .track-overlay { inset: .35rem .35rem auto; }
+  .track-overlay { position: static; padding: .16rem .35rem; border-top: 1px solid #4a5240; }
+  .hazard-callout { bottom: 2.1rem; }
   .transport { gap: .36rem .52rem; padding: .45rem; }
   .transport button { padding-inline: .48rem; font-size: .84rem; }
   .transport :is(button, select) { min-height: 35px; }
