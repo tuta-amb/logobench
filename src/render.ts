@@ -10,6 +10,9 @@ export const images = roster.map(({ asset: name }) => {
   return image
 })
 
+const sahur = new Image()
+sahur.src = `${import.meta.env.BASE_URL}chaos/sahur.png`
+
 const base = '#e3e6cf', ink = '#292e23', live = '#cde969'
 
 export function painter(canvas: HTMLCanvasElement) {
@@ -89,14 +92,13 @@ export function painter(canvas: HTMLCanvasElement) {
       ctx.save(); ctx.globalAlpha = Math.max(0.15, 1 - age / 155)
       circle(mark.x, mark.y, 0.72 + age / 130 * 0.25, 'rgba(246, 177, 111, .12)', '#7f4931')
       if (mark.code === 1) {
-        ctx.save(); ctx.translate(mark.x - mark.side * 0.48, mark.y - 0.55); ctx.rotate(-mark.side * 0.18)
-        ctx.strokeStyle = '#4c3526'; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(-0.28, -0.12); ctx.lineTo(0.36, -0.72); ctx.stroke()
-        circle(0.37, -0.73, 0.12, '#d1a56b', '#4c3526')
-        roundedRect(-0.48, -0.2, 0.9, 0.36, 0.16); ctx.fillStyle = '#8c552f'; ctx.fill(); ctx.strokeStyle = '#4c3526'; ctx.lineWidth = 0.045; ctx.stroke()
-        circle(-0.2, -0.02, 0.038, '#fff5de'); circle(0.03, -0.02, 0.038, '#fff5de')
-        circle(-0.2, -0.02, 0.015, '#241d17'); circle(0.03, -0.02, 0.015, '#241d17')
-        ctx.strokeStyle = '#241d17'; ctx.lineWidth = 0.025; ctx.beginPath(); ctx.arc(-0.08, 0.08, 0.1, 0.12, Math.PI - 0.12); ctx.stroke()
-        ctx.restore()
+        if (sahur.complete && sahur.naturalWidth) {
+          const h = 2.1, w = h * sahur.naturalWidth / sahur.naturalHeight
+          const x = Math.max(w / 2, Math.min(WIDTH - w / 2, mark.x - mark.side * 0.72))
+          ctx.save(); ctx.translate(x, mark.y); ctx.scale(-mark.side, 1)
+          ctx.drawImage(sahur, -w / 2, -1.65, w, h)
+          ctx.restore()
+        }
       } else if (mark.code === 2) {
         roundedRect(mark.x - 0.48, mark.y - 0.2, 0.96, 0.4, 0.11); ctx.fillStyle = '#f4d34e'; ctx.fill(); ctx.strokeStyle = '#533c23'; ctx.lineWidth = 0.05; ctx.stroke()
         ctx.fillStyle = '#312a20'; ctx.font = 'bold 0.24px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('429', mark.x, mark.y + 0.01)
