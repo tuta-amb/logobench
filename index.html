@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#edeee6">
-  <meta name="description" content="Eight AI logos race down a physics course. Watch the race, run the benchmark, and control for gravity.">
+  <meta name="description" content="Ten AI logos race down a physics course. Watch the race, run the benchmark, and control for gravity.">
   <title>LogoBench / The gravity benchmark</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
 </head>
@@ -21,9 +21,9 @@
       <div>
         <p class="eyebrow"><span class="signal"></span> THE INSTITUTE FOR APPLIED FALLING</p>
         <h1>The gravity<br>benchmark<span>.</span></h1>
-        <p class="deck">Eight AI labs. One drop. We took the models out of the benchmark and dropped their logos instead.</p>
+        <p class="deck">Ten AI labs. One drop. We took the models out of the benchmark and dropped their logos instead.</p>
       </div>
-      <div class="hero-side" aria-label="Test parameters"><span>EXPERIMENT / 01</span><strong>8 marks<br>6 sectors<br>0 benchmarks<br><em>of intelligence</em></strong><small>INDEPENDENT / NON-PEER-REVIEWED</small></div>
+      <div class="hero-side" aria-label="Test parameters"><span>EXPERIMENT / 01</span><strong>10 marks<br>6 sectors<br>0 benchmarks<br><em>of intelligence</em></strong><small>INDEPENDENT / NON-PEER-REVIEWED</small></div>
     </div>
     <section id="arena" aria-labelledby="arena-title">
       <div class="section-head"><span class="section-key">01 / LIVE TEST</span><h2 id="arena-title">Race control</h2><span id="stage-mode" class="section-note">READY FOR RELEASE</span></div>
@@ -41,6 +41,7 @@
             <button id="play" type="button" class="primary"><span aria-hidden="true">▶</span> Release the logos</button>
             <button id="replay" type="button" class="outline" title="Reset to the starting line">Reset</button>
             <label class="inline-label">Speed <select id="speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+            <label class="check"><input type="checkbox" id="chaos"> Chaos events</label>
             <label class="check"><input type="checkbox" id="overview"> Full track</label>
             <label class="check"><input type="checkbox" id="outline"> Hulls</label>
           </div>
@@ -50,9 +51,10 @@
             <label for="seed" class="micro">RACE SEED</label><label for="surface" class="micro">SURFACE / μ</label>
             <div class="seed-input"><input id="seed" inputmode="numeric" type="number" min="0" max="4294967295" step="1" value="314159"><button id="new-seed" class="quiet" type="button" title="Randomize seed" aria-label="Randomize seed">↝</button></div>
             <select id="surface"><option value="track">Track · 0.36</option><option value="ice">Ice · 0.035</option><option value="glue">Glue trap · 0.82</option></select>
+            <label for="field" class="micro">FIELD SIZE</label><select id="field"><option value="10" selected>10 logos</option><option value="8">8-logo legacy</option></select>
             <button id="copy-race" class="outline share" type="button">Copy replay link ↗</button>
           </div>
-          <div class="timing-bar"><span>LIVE TIMING</span><span id="completed">0 / 8 FINISHED</span></div>
+          <div class="timing-bar"><span>LIVE TIMING</span><span id="completed">0 / 10 FINISHED</span></div>
           <div id="standings" class="standings"></div>
           <div class="director" id="director">“The start order is randomized. The laws of motion declined to comment.”</div>
           <p class="micro timing-foot">120 HZ FIXED STEP <span>·</span> 28 s CUTOFF</p>
@@ -63,7 +65,7 @@
     <section id="results" aria-labelledby="results-title">
       <div class="section-head"><span class="section-key">02 / BATCH TEST</span><h2 id="results-title">Peer review pending</h2><span class="section-note">MONTE CARLO / LOCAL TO YOUR BROWSER</span></div>
       <div class="batch-controls">
-        <div class="batch-caption"><strong>Run the benchmark</strong><span>Same course. New starting grid and rotor phase every race.</span></div>
+        <div class="batch-caption"><strong>Run the benchmark</strong><span>Same course, selected field and chaos setting. New starting grid and rotor phase every race.</span></div>
         <label class="inline-label">Trials <select id="trials"><option>100</option><option>500</option><option selected>1000</option><option>3000</option></select></label>
         <button id="run" class="primary" type="button">Run batch ↗</button>
         <button id="stop" class="outline" type="button" hidden>Stop</button>
@@ -78,6 +80,7 @@
           <article class="data-panel"><header><span class="micro">FIG. 02</span><h3>Logo on logo</h3><p>How often the row beats the column. Two DNFs don’t count.</p></header><div class="scroll-table" id="matrix"></div></article>
           <article class="data-panel"><header><span class="micro">FIG. 03</span><h3>Where it went wrong</h3><p>Median seconds per sector, among entrants that cleared it.</p></header><div class="scroll-table" id="splits"></div></article>
           <article class="data-panel"><header><span class="micro">FIG. 04</span><h3>The start-slot scandal</h3><p>Win share by starting slot. Every slot has one entrant per race.</p></header><div id="lanes"></div></article>
+          <article class="data-panel"><header><span class="micro">FIG. 05</span><h3>Chaos interference</h3><p>Effect touches and DNFs after a touch, by logo. These counts do not attribute causality.</p></header><div id="interference"></div></article>
         </div>
       </div>
     </section>
@@ -85,7 +88,7 @@
       <div class="section-head"><span class="section-key">03 / METHODS</span><h2 id="method-title">The world model</h2><span class="section-note">LITERALLY JUST A PHYSICS MODEL</span></div>
       <div class="method-grid">
         <article class="data-panel rig-panel"><header><span class="micro">BENCH TEST / 26°</span><h3>Does it even roll?</h3><p>We put a disc and the actual OpenAI outline on a clean ramp at the Launch angle. The metric is motion at the point of contact divided by the body’s speed along the rail. Lower slip is more rolling.</p></header><div id="rig"></div><p class="micro rig-foot">TEST RUNS LOCALLY · MOVING CONTACT FRAMES ONLY</p></article>
-        <article class="data-panel"><header><span class="micro">METHOD / 01</span><h3>What we controlled for</h3></header><ul class="methods-list"><li>Equal mass and equal longest dimension. Collision shapes are convex hulls traced from the SVGs, not circles. Holes and concavities are filled.</li><li>Fixed timestep with the same physics in the spectator and batch modes. The seed shuffles all eight slots and sets offsets, angles and rotor phases.</li><li>Multiply machines and you may get tiny floating-point differences. Same build and runtime is the replay target.</li><li>Timing uses first downward center-of-mass crossings. DNFs are not given invented finish times. Exact finish ties go to the lower-numbered starting slot.</li></ul></article>
+        <article class="data-panel"><header><span class="micro">METHOD / 01</span><h3>What we controlled for</h3></header><ul class="methods-list"><li>Equal mass and equal longest dimension. Collision shapes are convex hulls traced from the SVGs, not circles. Holes and concavities are filled.</li><li>Fixed timestep with the same physics in the spectator and batch modes. The seed shuffles the selected field’s slots and sets offsets, angles and rotor phases.</li><li>Multiply machines and you may get tiny floating-point differences. Same build and runtime is the replay target.</li><li>Three seeded chaos events may touch unfinished entrants. Batch reporting counts direct touches and DNFs after a touch; it does not claim the event caused a DNF.</li><li>Timing uses first downward center-of-mass crossings. DNFs are not given invented finish times. Exact finish ties go to the lower-numbered starting slot.</li></ul></article>
       </div>
       <div class="cards-heading"><h3>Model cards, but for logos</h3><span class="micro">ROLLABILITY INDEX = 4πA / P² · GEOMETRY ONLY</span></div>
       <div id="model-cards" class="model-cards"></div>

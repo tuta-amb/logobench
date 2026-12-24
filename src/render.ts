@@ -79,12 +79,48 @@ export function painter(canvas: HTMLCanvasElement) {
       ctx.restore()
     })
   }
+  function roundedRect(x: number, y: number, w: number, h: number, r: number) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r)
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+  }
+  function chaos(sim: ReturnType<typeof race>) {
+    for (const mark of sim.chaosMarks) {
+      const age = sim.tick - mark.tick
+      ctx.save(); ctx.globalAlpha = Math.max(0.15, 1 - age / 155)
+      circle(mark.x, mark.y, 0.72 + age / 130 * 0.25, 'rgba(246, 177, 111, .12)', '#7f4931')
+      if (mark.code === 1) {
+        ctx.save(); ctx.translate(mark.x - mark.side * 0.48, mark.y - 0.55); ctx.rotate(-mark.side * 0.18)
+        ctx.strokeStyle = '#4c3526'; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(-0.28, -0.12); ctx.lineTo(0.36, -0.72); ctx.stroke()
+        circle(0.37, -0.73, 0.12, '#d1a56b', '#4c3526')
+        roundedRect(-0.48, -0.2, 0.9, 0.36, 0.16); ctx.fillStyle = '#8c552f'; ctx.fill(); ctx.strokeStyle = '#4c3526'; ctx.lineWidth = 0.045; ctx.stroke()
+        circle(-0.2, -0.02, 0.038, '#fff5de'); circle(0.03, -0.02, 0.038, '#fff5de')
+        circle(-0.2, -0.02, 0.015, '#241d17'); circle(0.03, -0.02, 0.015, '#241d17')
+        ctx.strokeStyle = '#241d17'; ctx.lineWidth = 0.025; ctx.beginPath(); ctx.arc(-0.08, 0.08, 0.1, 0.12, Math.PI - 0.12); ctx.stroke()
+        ctx.restore()
+      } else if (mark.code === 2) {
+        roundedRect(mark.x - 0.48, mark.y - 0.2, 0.96, 0.4, 0.11); ctx.fillStyle = '#f4d34e'; ctx.fill(); ctx.strokeStyle = '#533c23'; ctx.lineWidth = 0.05; ctx.stroke()
+        ctx.fillStyle = '#312a20'; ctx.font = 'bold 0.24px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('429', mark.x, mark.y + 0.01)
+        ctx.strokeStyle = '#d64e35'; ctx.lineWidth = 0.07; ctx.beginPath(); ctx.arc(mark.x, mark.y, 0.68, 0, Math.PI * 2); ctx.stroke()
+      } else {
+        const bits = [[-0.58, -0.37, '#d9ed83'], [0.36, -0.53, '#f4d34e'], [-0.48, 0.28, '#e69977'], [0.4, 0.34, '#8bb3a8']] as const
+        for (const [dx, dy, color] of bits) {
+          ctx.save(); ctx.translate(mark.x + dx, mark.y + dy); ctx.rotate((dx - dy) * 0.45)
+          ctx.fillStyle = color; ctx.fillRect(-0.13, -0.16, 0.26, 0.32)
+          ctx.strokeStyle = '#403c32'; ctx.lineWidth = 0.025; ctx.strokeRect(-0.13, -0.16, 0.26, 0.32)
+          ctx.restore()
+        }
+        ctx.fillStyle = '#342f28'; ctx.font = 'bold 0.16px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('CTX', mark.x, mark.y)
+      }
+      ctx.restore()
+    }
+  }
   function world(sim: ReturnType<typeof race>, camera: number, scale: number, w: number, h: number, hulls: boolean, miniature: boolean) {
     const left = (w - WIDTH * scale) / 2
     ctx.save(); ctx.translate(left, -camera * scale); ctx.scale(scale, scale)
     const bottom = camera + h / scale
     background(camera, bottom, miniature)
     structures(sim)
+    chaos(sim)
     sim.entrants.forEach(({ body, finish }, i) => {
       const { x, y } = body.getPosition()
       if (y < camera - 1.5 || y > bottom + 1.5) return

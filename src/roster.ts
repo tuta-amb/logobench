@@ -7,4 +7,6 @@ export const roster = [
   { id: 'xai', name: 'xAI', org: 'xAI', asset: 'xai', ink: '#525755' },
   { id: 'claude', name: 'Claude', org: 'Anthropic', asset: 'claude-color', ink: '#a64e35' },
   { id: 'openai', name: 'OpenAI', org: 'OpenAI', asset: 'openai', ink: '#1c1e1b' },
+  { id: 'kimi', name: 'Kimi', org: 'Moonshot AI', asset: 'kimi', ink: '#1783ff' },
+  { id: 'nvidia', name: 'NVIDIA', org: 'NVIDIA', asset: 'nvidia', ink: '#76b900' },
 ] as const

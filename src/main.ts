@@ -4,14 +4,15 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import { GRIP, HEIGHT, sections, type Surface } from './course'
 import { cards, dashboard, get, logo, rig, seconds } from './dashboard'
-import { DT, race } from './physics'
+import { DT, CHAOS_EFFECTS, N, race } from './physics'
+import { chaosFromURL, fieldFromURL } from './replay'
 import { images, painter } from './render'
 import { roster } from './roster'
 import type { Trial } from './stats'
 
 const FIRST_SEED = 314159
-const seedField = get<HTMLInputElement>('seed'), surfaceField = get<HTMLSelectElement>('surface')
-const speedField = get<HTMLSelectElement>('speed'), overviewField = get<HTMLInputElement>('overview'), hullsField = get<HTMLInputElement>('outline')
+const seedField = get<HTMLInputElement>('seed'), surfaceField = get<HTMLSelectElement>('surface'), fieldField = get<HTMLSelectElement>('field')
+const speedField = get<HTMLSelectElement>('speed'), overviewField = get<HTMLInputElement>('overview'), hullsField = get<HTMLInputElement>('outline'), chaosField = get<HTMLInputElement>('chaos')
 const play = get<HTMLButtonElement>('play'), stageMode = get('stage-mode'), clock = get('clock')
 const canvas = get<HTMLCanvasElement>('track'), draw = painter(canvas)
 const url = new URL(location.href)
@@ -19,15 +20,17 @@ const parseSeed = (value: string | null) => value && /^\d+$/.test(value) && Numb
 const parseSurface = (value: string | null): Surface => value && Object.hasOwn(GRIP, value) ? value as Surface : 'track'
 seedField.value = String(parseSeed(url.searchParams.get('seed')))
 surfaceField.value = parseSurface(url.searchParams.get('surface'))
-let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value)
-let sim = race(seed, surface), playing = false, timeCredit = 0, lastFrame = 0, camera = 0, frame = 0, lastBoardAt = -1
+let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value), field = fieldFromURL(url.searchParams, N), chaos = chaosFromURL(url.searchParams)
+fieldField.value = String(field)
+chaosField.checked = chaos
+let sim = race(seed, surface, chaos, field), playing = false, timeCredit = 0, lastFrame = 0, camera = 0, frame = 0, lastBoardAt = -1
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 get('sectors').innerHTML = sections.map(({ id, name, detail }) => `<div title="${detail}"><span>${id}</span><strong>${name}</strong><span class="sr-only">${detail}</span></div>`).join('')
 
 function replaceURL() {
   const link = new URL(location.href)
-  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface)
+  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.searchParams.set('chaos', chaos ? '1' : '0'); link.searchParams.set('field', String(field))
   history.replaceState(null, '', link)
 }
 
@@ -36,7 +39,7 @@ function refreshBoard() {
   const finished = slots.filter(r => r.finish !== null).sort((a, b) => a.finish! - b.finish! || a.lane - b.lane)
   const scores = sim.seconds === 0 ? slots.sort((a, b) => a.lane - b.lane)
     : [...finished, ...slots.filter(r => r.finish === null).sort((a, b) => b.y - a.y)]
-  const leadY = finished.length === roster.length ? HEIGHT : Math.max(...scores.filter(x => x.finish === null).map(({ y }) => y))
+  const leadY = finished.length === sim.entrants.length ? HEIGHT : Math.max(...scores.filter(x => x.finish === null).map(({ y }) => y))
   const currentSector = sections.find(({ end }) => leadY < end) ?? sections.at(-1)!
   const sectorLabel = get('sector-label')
   sectorLabel.textContent = `${currentSector.id} / ${currentSector.name}`
@@ -77,9 +80,9 @@ function render(at: number) {
 }
 function requestDraw() { if (!frame) frame = requestAnimationFrame(render) }
 function reset(updateURL = true) {
-  seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value)
+  seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value); field = Number(fieldField.value); chaos = chaosField.checked
   seedField.value = String(seed)
-  sim = race(seed, surface); playing = false; timeCredit = 0; lastFrame = 0; camera = 1; lastBoardAt = -1
+  sim = race(seed, surface, chaos, field); playing = false; timeCredit = 0; lastFrame = 0; camera = 1; lastBoardAt = -1
   if (updateURL) replaceURL()
   refreshState(); refreshBoard(); requestDraw()
 }
@@ -91,6 +94,8 @@ play.addEventListener('click', () => {
 })
 seedField.addEventListener('change', () => reset())
 surfaceField.addEventListener('change', () => reset())
+fieldField.addEventListener('change', () => reset())
+chaosField.addEventListener('change', () => reset())
 get('replay').addEventListener('click', () => reset())
 get('new-seed').addEventListener('click', () => { seedField.value = String(crypto.getRandomValues(new Uint32Array(1))[0]); reset() })
 for (const field of [overviewField, hullsField]) field.addEventListener('change', () => { refreshState(); requestDraw() })
@@ -105,7 +110,7 @@ async function copy(button: HTMLElement, text: string, fallback: string) {
 }
 get('copy-race').addEventListener('click', e => {
   const link = new URL(location.href)
-  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.hash = 'arena'
+  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.searchParams.set('chaos', chaos ? '1' : '0'); link.searchParams.set('field', String(field)); link.hash = 'arena'
   void copy(e.currentTarget as HTMLElement, link.href, 'Copy replay link ↗')
 })
 get('bibtex').addEventListener('click', e => {
@@ -115,20 +120,20 @@ get('bibtex').addEventListener('click', e => {
 
 const run = get<HTMLButtonElement>('run'), stop = get<HTMLButtonElement>('stop'), csv = get<HTMLButtonElement>('csv')
 const progress = get<HTMLProgressElement>('progress'), batchStatus = get('batch-status')
-let jobs: Worker[] = [], trials: Trial[] = [], batchSurface: Surface, batchSeed: number, target: number, generation = 0
+let jobs: Worker[] = [], trials: Trial[] = [], batchSurface: Surface, batchChaos: boolean, batchField: number, batchSeed: number, target: number, generation = 0
 let lastDashboard = 0
 function endBatch(message: string) {
   generation++
   jobs.forEach(worker => worker.terminate()); jobs = []
   run.disabled = false; stop.hidden = true; csv.hidden = !trials.length
-  if (trials.length) dashboard(trials, batchSeed, batchSurface, target)
+  if (trials.length) dashboard(trials, batchSeed, batchSurface, target, batchChaos)
   batchStatus.textContent = `${message} · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
 }
 function launch() {
   if (jobs.length) return
   const runId = ++generation
   target = Number(get<HTMLSelectElement>('trials').value)
-  batchSeed = seed; batchSurface = surface; trials = []; lastDashboard = 0
+  batchSeed = seed; batchSurface = surface; batchChaos = chaos; batchField = field; trials = []; lastDashboard = 0
   let active = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
   progress.max = target; progress.value = 0
   get('progress-area').hidden = false
@@ -144,11 +149,11 @@ function launch() {
         trials.push(...data.trials)
         progress.value = trials.length
         batchStatus.textContent = `Running · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
-        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target); lastDashboard = performance.now() }
+        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target, batchChaos); lastDashboard = performance.now() }
         if (data.done && --active === 0) endBatch('Complete')
       }
       worker.onerror = () => { if (runId === generation) endBatch('Worker failed; batch incomplete') }
-      worker.postMessage({ base: batchSeed, first: i, end: target, stride, surface: batchSurface })
+      worker.postMessage({ base: batchSeed, first: i, end: target, stride, surface: batchSurface, chaos: batchChaos, field: batchField })
     }
   } catch { endBatch('Workers unavailable in this browser') }
 }
@@ -157,15 +162,15 @@ stop.addEventListener('click', () => endBatch('Stopped'))
 get('report-meta').addEventListener('click', e => {
   const record = (e.target as Element).closest<HTMLButtonElement>('[data-replay]')
   if (!record?.dataset.replay) return
-  seedField.value = record.dataset.replay; surfaceField.value = batchSurface
+  seedField.value = record.dataset.replay; surfaceField.value = batchSurface; fieldField.value = String(batchField); chaosField.checked = batchChaos
   reset(); get('arena').scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' }); play.focus({ preventScroll: true })
 })
 csv.addEventListener('click', () => {
-  const columns = ['race_seed', 'surface', 'logo', 'slot', 'finish_seconds', 'absolute_revolutions', 'peak_speed_units_per_second', ...sections.map(s => `sector_${s.id}_elapsed_seconds`)]
+  const columns = ['race_seed', 'surface', 'field_size', 'chaos_enabled', 'logo', 'slot', 'finish_seconds', 'absolute_revolutions', 'peak_speed_units_per_second', ...CHAOS_EFFECTS.map(effect => `${effect.key.replaceAll('-', '_')}_touched`), ...sections.map(s => `sector_${s.id}_elapsed_seconds`)]
   const rows = trials.toSorted((a, b) => a.seed - b.seed).flatMap(({ seed, results }) => results.map((entry, id) =>
-    [seed, batchSurface, roster[id].id, entry.lane + 1, entry.finish?.toFixed(6) ?? '', entry.turns.toFixed(4), entry.peakSpeed.toFixed(4), ...sections.map((_, i) => entry.splits[i]?.toFixed(6) ?? '')].join(',')))
+    [seed, batchSurface, batchField, batchChaos, roster[id].id, entry.lane + 1, entry.finish?.toFixed(6) ?? '', entry.turns.toFixed(4), entry.peakSpeed.toFixed(4), ...CHAOS_EFFECTS.map(effect => Boolean(entry.interference & (1 << (effect.code - 1)))), ...sections.map((_, i) => entry.splits[i]?.toFixed(6) ?? '')].join(',')))
   const blobURL = URL.createObjectURL(new Blob([[columns.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a'); a.href = blobURL; a.download = `logobench-${batchSurface}-${batchSeed}-${trials.length}.csv`; a.click()
+  const a = document.createElement('a'); a.href = blobURL; a.download = `logobench-${batchSurface}-field${batchField}-${batchChaos ? 'chaos' : 'classic'}-${batchSeed}-${trials.length}.csv`; a.click()
   setTimeout(() => URL.revokeObjectURL(blobURL), 1000)
 })
 

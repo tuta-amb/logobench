@@ -6,8 +6,18 @@ export const DT = 1 / 120
 export const LIMIT_SECONDS = 28
 export const N = shapes.length
 const FULL_TURN = 2 * Math.PI
+const CHAOS_SEED_XOR = 0xa53c6e21
 const toVector = ([x, y]: Point) => Vec2(x, y)
 export const markShape = (id: number) => Polygon(shapes[id].hull.map(([x, y]) => Vec2(x, y)))
+
+export const CHAOS_EFFECTS = [
+  { code: 1, key: 'tung-tung-tung-sahur', name: 'Tung Tung Tung Sahur' },
+  { code: 2, key: 'rate-limit', name: 'Rate Limit' },
+  { code: 3, key: 'context-overflow', name: 'Context Overflow' },
+] as const
+export type ChaosCode = typeof CHAOS_EFFECTS[number]['code']
+export type ChaosMarker = { code: ChaosCode; tick: number; x: number; y: number; side: number }
+type ScheduledChaos = { code: ChaosCode; tick: number; targetDraw: number }
 
 // An unsigned 32-bit seed is enough for replays and independently reproducible batches.
 export function random(seed: number) {
@@ -22,13 +32,27 @@ export function random(seed: number) {
 
 export function trialSeed(first: number, index: number) { return (first + Math.imul(0x9e3779b9, index)) >>> 0 }
 
+export function chaosSchedule(seed: number): ScheduledChaos[] {
+  const rng = random((seed ^ CHAOS_SEED_XOR) >>> 0)
+  const codes: ChaosCode[] = [1, 2, 3]
+  for (let i = codes.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1)); [codes[i], codes[j]] = [codes[j], codes[i]]
+  }
+  return codes.map((code, i) => ({
+    code,
+    tick: 180 + 278 * i + Math.floor(155 * rng()),
+    targetDraw: rng(),
+  }))
+}
+
 export type Entrant = {
   body: Body; lane: number; splits: number[]; eligibleSection: number;
-  previousY: number; previousAngle: number; motion: number; peakSpeed: number; finish: number | null
+  previousY: number; previousAngle: number; motion: number; peakSpeed: number; finish: number | null;
+  interference: number
 }
-export type Result = { lane: number; splits: number[]; finish: number | null; turns: number; peakSpeed: number }
+export type Result = { lane: number; splits: number[]; finish: number | null; turns: number; peakSpeed: number; interference: number }
 
-export function race(seed: number, surface: Surface) {
+export function race(seed: number, surface: Surface, chaos = false, field = N) {
   const rng = random(seed)
   const friction = GRIP[surface]
   const world = new World({ gravity: Vec2(0, 15), allowSleep: true })
@@ -52,12 +76,12 @@ export function race(seed: number, surface: Surface) {
     for (const sign of [-1, 1]) body.createFixture(Circle(Vec2(sign * (length / 2 - BAT_RADIUS), 0), BAT_RADIUS), { friction, restitution: 0.24 })
     return body
   })
-  const lanes = Array.from({ length: N }, (_, i) => i)
+  const lanes = Array.from({ length: field }, (_, i) => i)
   for (let i = lanes.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1)); [lanes[i], lanes[j]] = [lanes[j], lanes[i]]
   }
   const entrants: Entrant[] = lanes.map((lane, id) => {
-    const x = 1.05 + lane * (WIDTH - 2.1) / (N - 1) + (rng() - 0.5) * 0.16
+    const x = 1.05 + lane * (WIDTH - 2.1) / (field - 1) + (rng() - 0.5) * 0.16
     const y = 0.78 + rng() * 0.26
     const angle = rng() * FULL_TURN
     const body = world.createDynamicBody({ position: Vec2(x, y), angle, bullet: true, angularDamping: 0.018, linearDamping: 0.013 })
@@ -65,14 +89,53 @@ export function race(seed: number, surface: Surface) {
     // Equal mass, same grip and damping. Rotational inertia keeps its shape dependence.
     fixture.setDensity(1 / body.getMass())
     body.resetMassData()
-    return { body, lane, eligibleSection: 0, splits: [], previousY: body.getWorldCenter().y, previousAngle: angle, motion: 0, peakSpeed: 0, finish: null }
+    return { body, lane, eligibleSection: 0, splits: [], previousY: body.getWorldCenter().y, previousAngle: angle, motion: 0, peakSpeed: 0, finish: null, interference: 0 }
   })
-  let ticks = 0, finished = 0
-  const done = () => finished === N || ticks >= Math.round(LIMIT_SECONDS / DT)
+  const schedule = chaos ? chaosSchedule(seed) : []
+  const markers: ChaosMarker[] = []
+  let nextChaos = 0, ticks = 0, finished = 0
+  const done = () => finished === field || ticks >= Math.round(LIMIT_SECONDS / DT)
+  function applyChaos(event: ScheduledChaos) {
+    const unfinished = entrants.filter(entrant => entrant.finish === null)
+    if (!unfinished.length) return
+    const target = unfinished[Math.floor(event.targetDraw * unfinished.length)]
+    const center = target.body.getWorldCenter()
+    const side = center.x < WIDTH / 2 ? 1 : -1
+    const radius = event.code === 1 ? 1.2 : event.code === 2 ? 2.3 : 3
+    markers.push({ code: event.code, tick: ticks, x: center.x, y: center.y, side })
+    for (const entrant of unfinished) {
+      const at = entrant.body.getWorldCenter()
+      const dx = at.x - center.x, dy = at.y - center.y
+      const distance = Math.hypot(dx, dy)
+      if (distance >= radius) continue
+      const weight = 1 - 0.7 * distance / radius
+      const velocity = entrant.body.getLinearVelocity()
+      let vx = velocity.x, vy = velocity.y, angular = entrant.body.getAngularVelocity()
+      if (event.code === 1) {
+        vx += side * 9.5 * weight
+        vy = vy * 0.35 - 3 * weight
+        angular += side * 8.5 * weight
+      } else if (event.code === 2) {
+        const brake = 1 - 0.9 * weight
+        vx *= brake; vy *= brake; angular *= 1 - 0.85 * weight
+      } else {
+        const scatterSide = entrant === target ? -side : dx < 0 ? -1 : 1
+        vx += scatterSide * 6.2 * weight
+        vy -= 7 * weight
+        angular -= scatterSide * 5 * weight
+      }
+      entrant.body.setLinearVelocity(Vec2(vx, vy))
+      entrant.body.setAngularVelocity(angular)
+      entrant.interference |= 1 << (event.code - 1)
+    }
+  }
   return {
-    entrants, rotors, get seconds() { return ticks * DT }, done,
+    entrants, rotors, get seconds() { return ticks * DT }, get tick() { return ticks },
+    chaos, done,
+    get chaosMarks() { return markers.filter(mark => ticks - mark.tick < 130) },
     step() {
       if (done()) return
+      while (nextChaos < schedule.length && schedule[nextChaos].tick <= ticks) applyChaos(schedule[nextChaos++])
       world.step(DT, 8, 3)
       for (const e of entrants) {
         if (e.finish !== null) continue
@@ -94,13 +157,13 @@ export function race(seed: number, surface: Surface) {
       ticks++
     },
     results(): Result[] {
-      return entrants.map(({ lane, splits, finish, motion, peakSpeed }) => ({ lane, splits: [...splits], finish, turns: motion / FULL_TURN, peakSpeed }))
+      return entrants.map(({ lane, splits, finish, motion, peakSpeed, interference }) => ({ lane, splits: [...splits], finish, turns: motion / FULL_TURN, peakSpeed, interference }))
     },
   }
 }
 
-export function runRace(seed: number, surface: Surface) {
-  const simulation = race(seed, surface)
+export function runRace(seed: number, surface: Surface, chaos = false, field = N) {
+  const simulation = race(seed, surface, chaos, field)
   while (!simulation.done()) simulation.step()
   return simulation.results()
 }

@@ -142,7 +142,7 @@ progress { flex: 1; min-width: 4rem; accent-color: #637822; height: .5rem; }
 .matrix .selected { background: #dce6ac; }
 .matrix td:hover { outline: 1px solid #4c5c30; outline-offset: -1px; }
 .lane-caption { display: flex; justify-content: space-between; color: var(--sub); margin-block: .55rem; }
-.lane-chart { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .25rem; }
+.lane-chart { display: grid; grid-template-columns: repeat(var(--slots, 8), minmax(0, 1fr)); gap: .25rem; }
 .lane-item { display: grid; gap: .35rem; text-align: center; font: .62rem var(--mono); }
 .lane-stem { height: 5.1rem; background: #eceee2; display: flex; align-items: end; }
 .lane-stem i { background: #8ba449; height: var(--fill); width: 100%; border-top: 1px solid #536218; }
@@ -225,3 +225,9 @@ progress { flex: 1; min-width: 4rem; accent-color: #637822; height: .5rem; }
 @media (max-width: 660px) {
   .track-overlay { position: static; padding: .25rem .32rem; }
 }
+.interference-table { width: 100%; border-collapse: collapse; font-size: .77rem; }
+.interference-table th, .interference-table td { border-bottom: 1px solid #daddcf; padding: .34rem .2rem; text-align: center; }
+.interference-table thead th { color: var(--sub); font: 500 .58rem/1.35 var(--mono); }
+.interference-table tbody th { text-align: left; white-space: nowrap; }
+.interference-table tbody th .logo { vertical-align: middle; margin-inline-end: .35rem; }
+.interference-table tbody td { font: 500 .72rem/1.2 var(--mono); }

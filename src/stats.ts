@@ -1,5 +1,5 @@
 import { sections } from './course'
-import { N, type Result } from './physics'
+import { CHAOS_EFFECTS, N, type Result } from './physics'
 import shapes from './shapes.json'
 
 export const quantile = (numbers: number[], q = 0.5) => {
@@ -22,15 +22,19 @@ export const order = (results: ({ lane: number; finish: number | null })[]) =>
     return ((x.finish ?? Infinity) - (y.finish ?? Infinity)) || x.lane - y.lane
   })
 
+export type TouchCount = { hits: number; dnfsAfterTouch: number }
 export function summarize(trials: Trial[]) {
-  const wins = Array<number>(N).fill(0)
-  const times = Array.from({ length: N }, (): number[] => [])
-  const turns = Array.from({ length: N }, (): number[] => [])
-  const peaks = Array.from({ length: N }, (): number[] => [])
-  const lanes = Array<number>(N).fill(0)
-  const splits = Array.from({ length: N }, () => sections.map((): number[] => []))
-  const pairs = Array.from({ length: N }, () => Array<number>(N).fill(0))
-  const decisions = Array.from({ length: N }, () => Array<number>(N).fill(0))
+  const n = trials[0]?.results.length ?? N
+  const wins = Array<number>(n).fill(0)
+  const times = Array.from({ length: n }, (): number[] => [])
+  const turns = Array.from({ length: n }, (): number[] => [])
+  const peaks = Array.from({ length: n }, (): number[] => [])
+  const lanes = Array<number>(n).fill(0)
+  const splits = Array.from({ length: n }, () => sections.map((): number[] => []))
+  const pairs = Array.from({ length: n }, () => Array<number>(n).fill(0))
+  const decisions = Array.from({ length: n }, () => Array<number>(n).fill(0))
+  const interference = Array.from({ length: n }, () => CHAOS_EFFECTS.map((): TouchCount => ({ hits: 0, dnfsAfterTouch: 0 })))
+  const interferenceTotals = CHAOS_EFFECTS.map((): TouchCount => ({ hits: 0, dnfsAfterTouch: 0 }))
   let noWinner = 0
   let record: { id: number; seed: number; seconds: number } | null = null
   for (const { seed, results } of trials) {
@@ -45,6 +49,15 @@ export function summarize(trials: Trial[]) {
       if (finish !== null) { times[i].push(finish); turns[i].push(revolutions / finish) }
       peaks[i].push(peakSpeed)
       result.splits.forEach((t, j) => splits[i][j].push(t - (result.splits[j - 1] ?? 0)))
+      CHAOS_EFFECTS.forEach(({ code }, effectIndex) => {
+        if (!(result.interference & (1 << (code - 1)))) return
+        interference[i][effectIndex].hits++
+        interferenceTotals[effectIndex].hits++
+        if (finish === null) {
+          interference[i][effectIndex].dnfsAfterTouch++
+          interferenceTotals[effectIndex].dnfsAfterTouch++
+        }
+      })
       for (let j = 0; j < i; j++) {
         const other = results[j]
         if (finish === null && other.finish === null) continue
@@ -56,7 +69,7 @@ export function summarize(trials: Trial[]) {
       }
     })
   }
-  return { wins, times, splits, turns, peaks, pairs, decisions, lanes, record, noWinner, count: trials.length }
+  return { wins, times, splits, turns, peaks, pairs, decisions, lanes, record, noWinner, count: trials.length, interference, interferenceTotals }
 }
 
 export const circularity = shapes.map(({ hull }) => {

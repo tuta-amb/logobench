@@ -1,6 +1,6 @@
 # LogoBench
 
-Eight AI logos, one gravity track. An interactive riff on [Adam Holter’s LogoBench](https://x.com/AdamHoltererer/status/2135527485832081493?s=20), measuring the logos under a simulated physics model, not the models behind them.
+Ten AI logos, one gravity track. An interactive riff on [Adam Holter’s LogoBench](https://x.com/AdamHoltererer/status/2135527485832081493?s=20), measuring the logos under a simulated physics model, not the models behind them.
 
 ## Slop disclaimer
 
@@ -17,7 +17,7 @@ bun test
 bun run build
 ```
 
-`dist/` is a static website with no server-side processing, accounts, analytics or external calls during the simulation. On the site, release the logos for a single race or open **Results** and run a browser-worker batch. The seed and surface in a replay URL specify the same starting field. Downloading CSV gives all completed trials, including the individual seeds, starting slots, crossing times and DNFs.
+`dist/` is a static website with no server-side processing, accounts, analytics or external calls during the simulation. On the site, release the logos for a single race or open **Results** and run a browser-worker batch. The seed, surface, and field in a replay URL specify the same starting field. Fresh visits use ten logos; older seed links without `field` keep the original eight, and replay links store `field=8|10`. Fresh visits start with chaos enabled; replay links store `chaos=1|0`, while older seed links without that parameter remain classic. Downloading CSV gives all completed trials, including individual seeds, starting slots, crossing times, DNFs, and a per-effect hit flag for each entrant. A hit records contact only; it does not say that contact caused a DNF.
 
 ## What the numbers mean
 
