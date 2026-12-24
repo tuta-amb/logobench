@@ -13,7 +13,7 @@ export function interval(wins: number, n: number) {
   const p = wins / n, z = 1.96, denom = 1 + z ** 2 / n
   const center = (p + z ** 2 / (2 * n)) / denom
   const margin = z * Math.sqrt((p * (1 - p) + z ** 2 / (4 * n)) / n) / denom
-  return [Math.max(0, center - margin), Math.min(1, center + margin)] as const
+  return [Math.max(0, center - margin), wins === n ? 1 : Math.min(1, center + margin)] as const
 }
 export type Trial = { seed: number; results: Result[] }
 export const order = (results: ({ lane: number; finish: number | null })[]) =>
