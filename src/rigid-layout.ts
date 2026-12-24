@@ -28,7 +28,9 @@ export function capsule(length: number, r: number): Point[] {
 }
 
 export function railFixture(a: Point, b: Point, thickness = 0.15): Fixture {
-  const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy)
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  // The range is small, and explicit arithmetic avoids CPU-dependent Math.hypot rounding in generated fixtures.
+  const d = Math.sqrt(dx * dx + dy * dy)
   const nx = thickness * dy / d, ny = -thickness * dx / d
   const halfThickness = 0.018
   return { at: origin, hull: [[a[0] - halfThickness * nx, a[1] - halfThickness * ny], [b[0] - halfThickness * nx, b[1] - halfThickness * ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]], restitution: 0.07 }
