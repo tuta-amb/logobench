@@ -15,13 +15,14 @@ type Exports = {
   logo_report(rp: number, rl: number, sp: number, sl: number, op: number, ol: number): number
   logo_roundness(cp: number, cl: number, id: number): number
   logo_render(pp: number, pl: number, ap: number, al: number, ip: number, il: number, cp: number, cl: number,
-    fp: number, fl: number, gp: number, gl: number, w: number, h: number, scale: number, target: number, flags: number): number
+    fp: number, fl: number, gp: number, gl: number, w: number, h: number, scale: number, target: number, flags: number, hp: number, hl: number, tick: number): number
   logo_spectate(cp: number, cl: number, fp: number, fl: number, gp: number, gl: number, vp: number, vl: number,
-    friction: number, elapsed: number, speed: number, run: number, reduced: number): number
+    friction: number, elapsed: number, speed: number, run: number, reduced: number, hp: number, hl: number): number
+  logo_chaos(hp: number, hl: number, seed: number, enabled: number): number
   logo_setup(cp: number, cl: number, fp: number, fl: number, gp: number, gl: number, mode: number): number
   logo_init(ptr: number, length: number, seed: number): number
   logo_advance(cp: number, cl: number, fp: number, fl: number, gp: number, gl: number, first: number, steps: number,
-    dynamic: number, moving: number, total: number, friction: number, measure: number): number
+    dynamic: number, moving: number, total: number, friction: number, measure: number, hp: number, hl: number): number
 }
 let engine: Exports | undefined
 let art: { ptr: number; words: number; sprites: number; pixels: number } | undefined
@@ -51,7 +52,7 @@ export const seedAt = (base: number, index: number) => exports().logo_seed(base,
 export const wilson = (wins: number, n: number) => [exports().logo_wilson(wins, n, 0), exports().logo_wilson(wins, n, 1)] as const
 
 export function reportRows(rows: Float64Array, count: number) {
-  const wasm = exports(), scratch = count * 72, output = 292
+  const wasm = exports(), scratch = count * 72, output = 298
   const bytes = (rows.length + scratch + output) * 8
   const ptr = wasm.blood_alloc(bytes, 16)
   if (!ptr) throw new Error('Blood report allocation failed')
@@ -99,8 +100,8 @@ export function bloodWorld(mode: 0 | 1 | 2, friction: number) {
   const wasm = exports()
   const [config, state, gates] = fixtureSizes[mode]
   const active = mode === 0 ? 8 : 1, moving = mode === 0 ? 11 : 1
-  const viewLength = 24
-  const size = (config + state + gates + viewLength) * 8
+  const viewLength = 25, hazardLength = 14
+  const size = (config + state + gates + viewLength + hazardLength) * 8
   const ptr = wasm.blood_alloc(size, 16)
   if (!ptr) throw new Error('Blood WASM allocation failed')
   const stateAt = ptr + config * 8, gatesAt = stateAt + state * 8
@@ -109,25 +110,29 @@ export function bloodWorld(mode: 0 | 1 | 2, friction: number) {
     throw new Error('Blood fixture setup failed')
   }
   const viewAt = gatesAt + gates * 8
+  const hazardAt = viewAt + viewLength * 8
+  new Float64Array(wasm.memory.buffer, hazardAt, hazardLength).fill(0)
   const view = () => new Float64Array(wasm.memory.buffer, viewAt, viewLength)
   view().fill(0); view()[3] = 1
   let disposed = false
   return {
     roundness: (id: number) => wasm.logo_roundness(ptr, config, id),
     frame: () => new Float64Array(wasm.memory.buffer, stateAt, state),
-    seed(value: number) { if (wasm.logo_init(stateAt, state, value) !== 1) throw new Error('Blood seed init failed') },
+    seed(value: number, chaos: boolean) {
+      if (wasm.logo_init(stateAt, state, value) !== 1 || wasm.logo_chaos(hazardAt, hazardLength, value, Number(chaos)) !== 1) throw new Error('Blood seed init failed')
+    },
     advance(tick: number, steps: number, measure = false) {
       return wasm.logo_advance(ptr, config, stateAt, state, gatesAt, gates,
-        tick, steps, active, moving, config / SHAPE_WIDTH, friction, Number(measure))
+        tick, steps, active, moving, config / SHAPE_WIDTH, friction, Number(measure), hazardAt, hazardLength)
     },
     spectate(elapsed: number, speed: number, run: boolean, reduced: boolean) {
       if (wasm.logo_spectate(ptr, config, stateAt, state, gatesAt, gates, viewAt, viewLength,
-        friction, elapsed, speed, Number(run), Number(reduced)) !== 1) throw new Error('Blood spectator unavailable')
+        friction, elapsed, speed, Number(run), Number(reduced), hazardAt, hazardLength) !== 1) throw new Error('Blood spectator unavailable')
       return view()
     },
     render(pixels: number, w: number, h: number, scale: number, target: number, flags: number) {
       if (!art || wasm.logo_render(pixels, w * h, art.sprites, art.pixels, art.ptr, art.words, ptr, config,
-        stateAt, state, gatesAt, gates, w, h, scale, target, flags) !== 1) throw new Error('Blood renderer unavailable')
+        stateAt, state, gatesAt, gates, w, h, scale, target, flags, hazardAt, hazardLength, view()[0]) !== 1) throw new Error('Blood renderer unavailable')
     },
     dispose() { if (!disposed) { wasm.blood_free(ptr, size); disposed = true } },
   }

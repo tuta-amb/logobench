@@ -1,11 +1,11 @@
 namespace logobench;
 
-const VIEW_LEN: u64 = 24
+const VIEW_LEN: u64 = 25
 
 // The host owns animation callbacks; Blood owns time credit, stepping, the camera target and rank.
 @export("logo_spectate")
 pub fn spectate(config: [f64], mut frame: [f64], gates: [f64], mut view: [f64], mu: f64,
-    elapsed: f64, speed: f64, run: u32, reduced: u32) -> u32 {
+    elapsed: f64, speed: f64, run: u32, reduced: u32, mut hazard: [f64]) -> u32 {
     if view.len() < VIEW_LEN || frame.len() < 11 * FRAME_WIDTH || gates.len() < 6 { return 0 }
     let tick = view[0].to_u32()
     let dt = std.num.clamp(elapsed, 0.0, 0.057)
@@ -13,7 +13,7 @@ pub fn spectate(config: [f64], mut frame: [f64], gates: [f64], mut view: [f64], 
     if run == 1 && tick < LIMIT && finished < 8 {
         let credit = view[1] + dt * std.num.clamp(speed, 0.5, 4.0)
         let steps = (credit / STEP).to_u32()
-        if steps > 0 { tick = advance(config, mut frame, gates, tick, steps, 8, 11, (config.len() / SHAPE_WIDTH).to_u32(), mu, 0) }
+        if steps > 0 { tick = advance(config, mut frame, gates, tick, steps, 8, 11, (config.len() / SHAPE_WIDTH).to_u32(), mu, 0, mut hazard) }
         view[0] = tick.to_f64()
         view[1] = std.num.max(0.0, credit - steps.to_f64() * STEP)
     }
@@ -26,7 +26,10 @@ pub fn spectate(config: [f64], mut frame: [f64], gates: [f64], mut view: [f64], 
         follow = std.num.max(follow, frame[p + 1])
         if frame[p + 10] < 0.0 { lead = std.num.max(lead, frame[p + 1]) } else { done += 1 }
     }
-    let target = if reduced > 0 { follow } else { view[3] + (follow - view[3]) * (1.0 - std.f64.exp(-12.0 * dt)) }
+    let event_live = hazard.len() >= CHAOS_WIDTH && hazard[9] >= 0.0 && tick.to_f64() - hazard[9] < SHOW_CHAOS_TICKS
+    if event_live { follow = hazard[12] }
+    let ease = if event_live { 28.0 } else { 12.0 }
+    let target = if reduced > 0 { follow } else { view[3] + (follow - view[3]) * (1.0 - std.f64.exp(-ease * dt)) }
     let sector: u64 = 0
     if done < 8 { while sector < 5 && lead >= gates[sector] { sector += 1 } } else { sector = 5 }
     view[2] = done.to_f64()
@@ -35,6 +38,8 @@ pub fn spectate(config: [f64], mut frame: [f64], gates: [f64], mut view: [f64], 
     view[5] = sector.to_f64()
     view[6] = if std.f64.abs(target - follow) > 0.015 { 1.0 } else { 0.0 }
     view[7] = tick.to_f64() * STEP
+    view[24] = 0.0
+    if event_live { view[24] = hazard[10] }
     for rank in 0..8 {
         let best: u64 = 0
         let key = 1.0e12

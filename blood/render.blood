@@ -246,13 +246,61 @@ fn racer(mut p: [u32], v: View, config: [f64], frame: [f64], art: [f64], atlas: 
     }
 }
 
-fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool) {
+fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool) {
+    if hazard.len() < CHAOS_WIDTH || hazard[9] < 0.0 || tick - hazard[9] >= SHOW_CHAOS_TICKS { return }
+    let kind = hazard[10].to_u32()
+    let x = hazard[11]; let y = hazard[12]; let side = hazard[13]
+    let center = vec(x, y)
+    let color: u32 = if kind == 1 { 0x254c9d } else if kind == 2 { 0x245fc5 } else { 0xac3368 }
+    let radius = if kind == 1 { 0.93 } else if kind == 2 { 1.35 } else { 1.65 }
+    let prev = plus(center, vec(radius, 0.0))
+    for k in 1..21 {
+        let a = TAU * k.to_f64() / 20.0
+        let next = plus(center, vec(radius * std.f64.cos(a), radius * std.f64.sin(a)))
+        if k % 4 != 0 { line(mut p, v, prev, next, 0.052, color) }
+        prev = next
+    }
+    if mini { return }
+    if kind == 1 {
+        // Original little wooden mascot: face, grain and an oversized cartoon bat.
+        let log = std.num.clamp(x - 1.02 * side, 0.49, TRACK_W - 0.49)
+        line(mut p, v, vec(log - 0.18, y + 0.23), vec(log - 0.30, y + 0.77), 0.09, INK)
+        line(mut p, v, vec(log + 0.14, y + 0.23), vec(log + 0.25, y + 0.77), 0.09, INK)
+        line(mut p, v, vec(log, y - 0.83), vec(log, y + 0.14), 0.71, INK)
+        line(mut p, v, vec(log, y - 0.83), vec(log, y + 0.14), 0.61, 0x5084c3)
+        line(mut p, v, vec(log - 0.21, y - 0.63), vec(log - 0.21, y + 0.19), 0.04, 0x386494)
+        line(mut p, v, vec(log + 0.21, y - 0.63), vec(log + 0.21, y + 0.19), 0.045, 0x386494)
+        disc(mut p, v, log - 0.10, y - 0.64, 0.083, 0xecfbfb)
+        disc(mut p, v, log + 0.10, y - 0.64, 0.083, 0xecfbfb)
+        disc(mut p, v, log - 0.09, y - 0.64, 0.041, INK)
+        disc(mut p, v, log + 0.12, y - 0.64, 0.041, INK)
+        line(mut p, v, vec(log - 0.10, y - 0.41), vec(log, y - 0.34), 0.04, INK)
+        line(mut p, v, vec(log, y - 0.34), vec(log + 0.11, y - 0.41), 0.04, INK)
+        let hand = vec(log + 0.47 * side, y - 0.19)
+        line(mut p, v, vec(log, y - 0.10), hand, 0.10, INK)
+        let tip = vec(log + 1.42 * side, y - 0.94)
+        line(mut p, v, hand, tip, 0.16, INK)
+        line(mut p, v, plus(hand, mul(minus(tip, hand), 0.43)), tip, 0.23, 0x4b9bde)
+    } else if kind == 2 {
+        disc(mut p, v, x, y - 0.73, 0.26, color)
+        line(mut p, v, vec(x - 0.12, y - 0.73), vec(x + 0.12, y - 0.73), 0.08, 0xecfbfb)
+    } else {
+        for k in 0..5 {
+            let a = TAU * k.to_f64() / 5.0
+            let d = vec(std.f64.cos(a), std.f64.sin(a))
+            line(mut p, v, plus(center, mul(d, 0.38)), plus(center, mul(d, 0.86)), 0.05, color)
+        }
+    }
+}
+
+fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool, hazard: [f64], tick: f64) {
     scenery(mut p, v, art, gates, frame, mini)
+    hazard_marker(mut p, v, hazard, tick, mini)
     for i in 0..8 { racer(mut p, v, config, frame, art, atlas, i, hulls) }
 }
 
 @export("logo_render")
-pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64], gates: [f64], width: i32, height: i32, density: f64, target: f64, flags: u32) -> u32 {
+pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64], gates: [f64], width: i32, height: i32, density: f64, target: f64, flags: u32, hazard: [f64], tick: f64) -> u32 {
     if width < 1 || width > 4096 || height < 1 || height > 4096 || density <= 0.0 || p.len() < (width * height).to_u64()
         || frame.len() < 11 * FRAME_WIDTH || config.len() < 11 * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < 8 * SPRITE * SPRITE || art.len() < 11 * 9 { return 0 }
     let overview = flags & 1 != 0
@@ -267,14 +315,14 @@ pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64
     let camera = if overview { std.num.min(0.0, (TRACK_H - show) / 2.0) } else { std.num.max(0.0, std.num.min(TRACK_H - show, target - show * 0.44)) }
     let left = (w - TRACK_W * scale) * 0.5
     let v = View { width: width, left: std.f64.floor(left).to_i32(), right: std.f64.ceil(w - left).to_i32(), top: 0, bottom: height, ox: left, oy: -camera * scale, scale: scale }
-    paint_world(mut p, v, config, frame, gates, art, atlas, false, hulls)
+    paint_world(mut p, v, config, frame, gates, art, atlas, false, hulls, hazard, tick)
     if side > 0.0 && !overview && h > 64.0 * density {
         let ms = std.num.min(2.56 * density, (h - 48.0 * density) / TRACK_H)
         let mw = TRACK_W * ms
         let ml = w - (side + mw) * 0.5
         let mt = 23.0 * density
         let m = View { width: width, left: std.f64.floor(ml).to_i32(), right: std.f64.ceil(ml + mw).to_i32(), top: std.f64.floor(mt).to_i32(), bottom: std.f64.ceil(mt + TRACK_H * ms).to_i32(), ox: ml, oy: mt, scale: ms }
-        paint_world(mut p, m, config, frame, gates, art, atlas, true, false)
+        paint_world(mut p, m, config, frame, gates, art, atlas, true, false, hazard, tick)
         let border = View { width: width, left: 0, right: width, top: 0, bottom: height, ox: 0.0, oy: 0.0, scale: 1.0 }
         let y = mt + camera * ms
         let b = y + std.num.min(show, TRACK_H) * ms

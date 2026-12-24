@@ -21,6 +21,10 @@ bun run build
 
 `dist/` is a static website with no server-side processing, accounts, analytics or external calls during the simulation. On the site, release the logos for a single race or open **Results** and run a browser-worker batch. The seed and surface in a replay URL specify the same starting field. Downloading CSV gives all completed trials, including the individual seeds, starting slots, crossing times and DNFs.
 
+## Chaos mode
+
+Tung Tung Tung Sahur bonks racers, Rate Limit slows them, and Context Overflow scatters them. The seed controls the event order, timing and targets separately from the starting grid. Fresh visits start with Chaos on; old seed links without a `chaos` value run classic mode. New replay links include the setting. Batch charts and CSV show which event touched each entrant, without claiming it caused a DNF.
+
 ## What the numbers mean
 
 - The same Blood WebAssembly engine and fixed 120 Hz step drive watch and benchmark. A seed controls slot permutation, small position offsets, logo angles and rotor phases. The renderer never advances physics using a variable step. The replay target is an identical build/runtime; floating-point differences across engines can separate later collision paths.

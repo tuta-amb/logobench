@@ -63,6 +63,8 @@ section:not(:first-child) { margin-top: clamp(3rem, 7vw, 6.8rem); }
 #track { width: 100%; height: clamp(350px, 39vw, 570px); }
 .track-overlay { position: absolute; inset: .58rem .63rem auto; display: flex; justify-content: space-between; font: .56rem var(--mono); letter-spacing: .05em; color: #e6ead6; pointer-events: none; }
 .track-overlay > span { background: #2e3428; padding: .34rem .46rem; display: flex; align-items: center; gap: .38rem; }
+.hazard-callout { position: absolute; bottom: .55rem; left: .6rem; max-width: calc(100% - 1.2rem); background: #391b16; color: #ffe2b7; border-left: 3px solid #f0a959; padding: .45rem .55rem; font: .65rem var(--mono); pointer-events: none; }
+.hazard-table th:first-child { text-align: left; }
 .track-overlay b { font-weight: 500; }
 .track-overlay i { width: .41rem; height: .41rem; background: #a8b09c; border-radius: 50%; }
 #live-indicator[data-live='true'] i { background: var(--accent); box-shadow: 0 0 5px var(--accent); }

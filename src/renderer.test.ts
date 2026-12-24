@@ -46,7 +46,7 @@ test('spectator timing, standings and direct worker racing finish the same repla
 test('Blood reports exact ties, no-winner runs, even medians and per-sector durations', () => {
   const fixture = (seed: number, a: number, b: number) => ({ seed, results: Array.from({ length: 8 }, (_, lane) => {
     const finish = lane === 2 ? a : lane === 5 ? b : -1
-    return { lane, finish: finish < 0 ? null : finish, turns: Math.max(0, finish) * 2, peakSpeed: lane,
+    return { lane, finish: finish < 0 ? null : finish, turns: Math.max(0, finish) * 2, peakSpeed: lane, impacts: 0,
       splits: finish < 0 ? [] : [1, 2, 3, 4, 5, finish] }
   }) })
   const result = summarize([fixture(42, 6, 6), fixture(43, 12, 8), fixture(44, -1, -1), fixture(45, -1, 9)])
@@ -58,4 +58,35 @@ test('Blood reports exact ties, no-winner runs, even medians and per-sector dura
   expect(result.pairs[2 * 8 + 5]).toBe(1)
   expect(result.pairs[5 * 8 + 2]).toBe(2)
   expect(result.decisions[5 * 8 + 2]).toBe(3)
+})
+
+test('chaos is seeded, race-changing and shared by the spectator and worker', () => {
+  const seed = 314159
+  const baseline = runRace(seed, 'track')
+  const batch = runRace(seed, 'track', true)
+  expect(batch).toEqual(runRace(seed, 'track', true))
+  expect(batch.map(x => x.lane)).toEqual(baseline.map(x => x.lane))
+  expect(baseline.every(x => x.impacts === 0)).toBe(true)
+  expect(batch.reduce((all, x) => all | x.impacts, 0)).toBe(7)
+  expect(batch.map(x => x.finish)).not.toEqual(baseline.map(x => x.finish))
+  const sim = race(seed, 'track', true)
+  try {
+    const codes = new Set<number>()
+    for (let i = 0; i < 450; i++) {
+      const now = sim.spectate(1 / 60, 4, true, false)
+      if (now.event) codes.add(now.event)
+      if (now.complete) break
+    }
+    expect([...codes].sort()).toEqual([1, 2, 3])
+    sim.results().forEach((x, i) => {
+      expect(x.impacts).toBe(batch[i].impacts)
+      if (x.finish === null) expect(batch[i].finish).toBeNull()
+      else expect(x.finish).toBeCloseTo(batch[i].finish!, 5)
+    })
+    const report = summarize([{ seed, results: batch }])
+    for (let i = 0; i < 3; i++) {
+      expect(report.hits[i]).toBe(batch.filter(x => x.impacts & (1 << i)).length)
+      expect(report.hitDNFs[i]).toBe(batch.filter(x => (x.impacts & (1 << i)) && x.finish === null).length)
+    }
+  } finally { sim.dispose() }
 })

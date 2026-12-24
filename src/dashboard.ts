@@ -1,3 +1,4 @@
+import { hazards } from './chaos'
 import { GRIP, sections, type Surface } from './course'
 import { asset } from './render'
 import { roster } from './roster'
@@ -32,13 +33,13 @@ export function cards(roundness: number[], report?: ReturnType<typeof summarize>
   }).join('')
 }
 
-export function dashboard(trials: Trial[], base: number, surface: Surface, requested: number, roundness: number[]) {
+export function dashboard(trials: Trial[], base: number, surface: Surface, requested: number, roundness: number[], chaos: boolean) {
   const report = summarize(trials)
   const { count, logos, pairs, decisions, lanes, record, noWinner } = report
   if (!count) return
   get('dashboard').hidden = false
   get('batch-placeholder').hidden = true
-  get('report-meta').innerHTML = `<span>${count.toLocaleString()} / ${requested.toLocaleString()} TRIALS</span><span>SEED ${base}</span><span>GRIP μ ${GRIP[surface]}</span><span>${noWinner} NO WINNER</span>${record ? `<button class="record" type="button" data-replay="${record.seed}">Replay record · ${roster[record.id].name} ${seconds(record.seconds)} ↗</button>` : ''}`
+  get('report-meta').innerHTML = `<span>${count.toLocaleString()} / ${requested.toLocaleString()} TRIALS</span><span>SEED ${base}</span><span>GRIP μ ${GRIP[surface]}</span><span>${chaos ? 'CHAOS ON' : 'CLASSIC'}</span><span>${noWinner} NO WINNER</span>${record ? `<button class="record" type="button" data-replay="${record.seed}">Replay record · ${roster[record.id].name} ${seconds(record.seconds)} ↗</button>` : ''}`
   const sorted = ids.toSorted((i, j) => logos[j].wins - logos[i].wins || (logos[i].finish ?? Infinity) - (logos[j].finish ?? Infinity))
   const domain = Math.max(0.2, ...logos.map(({ wins }) => interval(wins, count)[1]))
   get('leaderboard').innerHTML = `<div class="leader-head micro"><span>MODEL</span><span>WIN SHARE</span><span>P50</span><span>DNF</span></div>${sorted.map((id, rank) => {
@@ -57,5 +58,10 @@ export function dashboard(trials: Trial[], base: number, surface: Surface, reque
     return `<tr><th scope="row" title="${sector.name}">${sector.id}<span class="sr-only"> ${sector.name}</span></th>${values.map((v, i) => `<td class="${v === min ? 'selected' : ''}" title="${sector.name}, ${roster[i].name}: ${logos[i].splits[j].count} completed">${v === null ? '–' : v.toFixed(2)}</td>`).join('')}</tr>`
   }).join('')}</tbody></table>`
   get('lanes').innerHTML = `<div class="lane-caption micro"><span>LEFT EDGE</span><span>RIGHT EDGE</span></div><div class="lane-chart">${lanes.map((wins, i) => `<div class="lane-item"><span>${percent(wins / count)}</span><span class="lane-stem"><i style="--fill:${percent(wins / Math.max(1, ...lanes))}"></i></span><strong>${i + 1}</strong></div>`).join('')}</div><p class="micro chart-foot">WIN RATE USES ALL TRIALS, INCLUDING NO-WINNER RUNS.</p>`
+  get('hazards-panel').hidden = !chaos
+  if (chaos) {
+    const rows = hazards.map(({ name, detail }, i) => `<tr><th scope="row" title="${detail}">${name}</th><td>${report.hits[i].toLocaleString()}</td><td>${report.hitDNFs[i].toLocaleString()}</td></tr>`).join('')
+    get('hazards-results').innerHTML = `<table class="matrix hazard-table"><thead><tr><th scope="col">Event</th><th scope="col">Entrants hit</th><th scope="col">Hit + DNF</th></tr></thead><tbody>${rows}</tbody></table>`
+  }
   cards(roundness, report)
 }

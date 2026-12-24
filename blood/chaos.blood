@@ -1,0 +1,74 @@
+namespace logobench;
+
+pub const CHAOS_WIDTH: u64 = 14
+pub const SHOW_CHAOS_TICKS: f64 = 130.0
+
+// The event stream is separate from initial poses. Classic replays keep their original grid.
+@export("logo_chaos")
+pub fn chaos_plan(mut event: [f64], seed: u32, enabled: u32) -> u32 {
+    if event.len() < CHAOS_WIDTH { return 0 }
+    for i in 0..CHAOS_WIDTH { event[i] = 0.0 }
+    event[9] = -1.0
+    if enabled == 0 { return 1 }
+    let rng = seed ^ 0xa53c6e21
+    let codes: [u64; 3] = [1, 2, 3]
+    let j = (3.0 * uniform(mut rng)).to_u64()
+    let last = codes[2]
+    codes[2] = codes[j]; codes[j] = last
+    let k = (2.0 * uniform(mut rng)).to_u64()
+    let mid = codes[1]
+    codes[1] = codes[k]; codes[k] = mid
+    for i in 0..3 {
+        event[i] = 180.0 + i.to_f64() * 278.0 + (155.0 * uniform(mut rng)).to_u64().to_f64()
+        event[3 + i] = codes[i].to_f64()
+        event[6 + i] = uniform(mut rng)
+    }
+    1
+}
+
+pub fn apply_chaos(mut all: [Pose; 45], mut frame: [f64], mut event: [f64], tick: u32) {
+    if event.len() < CHAOS_WIDTH { return }
+    let index: u64 = 3
+    for i in 0..3 { if event[i] > 0.0 && event[i] == tick.to_f64() { index = i } }
+    if index == 3 { return }
+    let active: [u64; 8] = [0; 8]
+    let count: u64 = 0
+    for i in 0..8 {
+        if frame[i * FRAME_WIDTH + 10] < 0.0 { active[count] = i; count += 1 }
+    }
+    if count == 0 { return }
+    let target = active[(event[6 + index] * count.to_f64()).to_u64()]
+    let c = all[target].at
+    let kind = event[3 + index].to_u32()
+    let sign = if c.x < 7.0 { 1.0 } else { -1.0 }
+    event[9] = tick.to_f64()
+    event[10] = kind.to_f64()
+    event[11] = c.x; event[12] = c.y; event[13] = sign
+    for i in 0..8 {
+        if frame[i * FRAME_WIDTH + 10] < 0.0 {
+            let b = all[i]
+            let d = minus(b.at, c)
+            let distance = std.f64.sqrt(dot(d, d))
+            let radius = if kind == 1 { 1.2 } else if kind == 2 { 2.3 } else { 3.0 }
+            if distance < radius {
+                let weight = 1.0 - 0.7 * distance / radius
+                if kind == 1 {
+                    b.vel.x += sign * 9.5 * weight
+                    b.vel.y = b.vel.y * 0.35 - 3.0 * weight
+                    b.spin += sign * 8.5 * weight
+                } else if kind == 2 {
+                    b.vel = mul(b.vel, 1.0 - 0.9 * weight)
+                    b.spin *= 1.0 - 0.85 * weight
+                } else {
+                    let side = if i == target { -sign } else if d.x < 0.0 { -1.0 } else { 1.0 }
+                    b.vel.x += side * 6.2 * weight
+                    b.vel.y -= 7.0 * weight
+                    b.spin -= side * 5.0 * weight
+                }
+                all[i] = b
+                let p = i * FRAME_WIDTH + 19
+                frame[p] = (frame[p].to_u32() | (1 << (kind - 1))).to_f64()
+            }
+        }
+    }
+}

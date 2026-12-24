@@ -3,6 +3,7 @@ import '@fontsource-variable/space-grotesk/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
+import { chaosFromURL, hazards } from './chaos'
 import { GRIP, sections, type Surface } from './course'
 import { cards, dashboard, get, logo, rig, seconds } from './dashboard'
 import { race } from './physics'
@@ -14,19 +15,21 @@ const FIRST_SEED = 314159
 const seedField = get<HTMLInputElement>('seed'), surfaceField = get<HTMLSelectElement>('surface')
 const speedField = get<HTMLSelectElement>('speed'), overviewField = get<HTMLInputElement>('overview'), hullsField = get<HTMLInputElement>('outline')
 const play = get<HTMLButtonElement>('play'), stageMode = get('stage-mode'), clock = get('clock')
+const chaosField = get<HTMLInputElement>('chaos'), hazardCallout = get('hazard-callout')
 const canvas = get<HTMLCanvasElement>('track'), draw = painter(canvas)
 const url = new URL(location.href)
 const parseSeed = (value: string | null) => value && /^\d+$/.test(value) && Number(value) <= 0xffffffff ? Number(value) : FIRST_SEED
 const parseSurface = (value: string | null): Surface => value && Object.hasOwn(GRIP, value) ? value as Surface : 'track'
 seedField.value = String(parseSeed(url.searchParams.get('seed')))
 surfaceField.value = parseSurface(url.searchParams.get('surface'))
+chaosField.checked = chaosFromURL(url.searchParams)
 await loadBlood().then(() => loadArt()).catch(error => {
   stageMode.textContent = 'BLOOD WASM COULD NOT START'
   play.disabled = true; get<HTMLButtonElement>('run').disabled = true
   throw error
 })
-let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value)
-let sim = race(seed, surface), playing = false, lastFrame = 0, frame = 0, lastBoardAt = -1
+let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value), chaos = chaosField.checked
+let sim = race(seed, surface, chaos), playing = false, lastFrame = 0, frame = 0, lastBoardAt = -1
 const roundness = roster.map((_, id) => sim.roundness(id))
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -34,7 +37,7 @@ get('sectors').innerHTML = sections.map(({ id, name, detail }) => `<div title="$
 
 function replaceURL() {
   const link = new URL(location.href)
-  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface)
+  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.searchParams.set('chaos', chaos ? '1' : '0')
   history.replaceState(null, '', link)
 }
 
@@ -68,16 +71,20 @@ function render(at: number) {
   const view = sim.spectate(elapsed, Number(speedField.value), playing, reducedMotion.matches)
   if (playing && view.complete) { playing = false; refreshState(); refreshBoard(view) }
   clock.textContent = view.time.toFixed(2)
+  const hazard = hazards[view.event - 1]
+  const label = hazard ? `INTERFERENCE / ${hazard.name}` : ''
+  if (hazardCallout.textContent !== label) hazardCallout.textContent = label
+  hazardCallout.hidden = !hazard
   if (view.time - lastBoardAt > 0.18) { refreshBoard(view); lastBoardAt = view.time }
   draw(sim, view.target, overviewField.checked, hullsField.checked)
   if (playing || view.settling) requestDraw()
 }
 function requestDraw() { if (!frame) frame = requestAnimationFrame(render) }
 function reset(updateURL = true) {
-  seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value)
+  seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value); chaos = chaosField.checked
   seedField.value = String(seed)
   sim.dispose()
-  sim = race(seed, surface); playing = false; lastFrame = 0; lastBoardAt = -1
+  sim = race(seed, surface, chaos); playing = false; lastFrame = 0; lastBoardAt = -1
   if (updateURL) replaceURL()
   refreshState(); refreshBoard(); requestDraw()
 }
@@ -88,6 +95,7 @@ play.addEventListener('click', () => {
 })
 seedField.addEventListener('change', () => reset())
 surfaceField.addEventListener('change', () => reset())
+chaosField.addEventListener('change', () => reset())
 get('replay').addEventListener('click', () => reset())
 get('new-seed').addEventListener('click', () => { seedField.value = String(crypto.getRandomValues(new Uint32Array(1))[0]); reset() })
 for (const field of [overviewField, hullsField]) field.addEventListener('change', () => { refreshState(); requestDraw() })
@@ -102,7 +110,7 @@ async function copy(button: HTMLElement, text: string, fallback: string) {
 }
 get('copy-race').addEventListener('click', e => {
   const link = new URL(location.href)
-  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.hash = 'arena'
+  link.searchParams.set('seed', String(seed)); link.searchParams.set('surface', surface); link.searchParams.set('chaos', chaos ? '1' : '0'); link.hash = 'arena'
   void copy(e.currentTarget as HTMLElement, link.href, 'Copy replay link ↗')
 })
 get('bibtex').addEventListener('click', e => {
@@ -112,20 +120,20 @@ get('bibtex').addEventListener('click', e => {
 
 const run = get<HTMLButtonElement>('run'), stop = get<HTMLButtonElement>('stop'), csv = get<HTMLButtonElement>('csv')
 const progress = get<HTMLProgressElement>('progress'), batchStatus = get('batch-status')
-let jobs: Worker[] = [], trials: Trial[] = [], batchSurface: Surface, batchSeed: number, target: number, generation = 0
+let jobs: Worker[] = [], trials: Trial[] = [], batchSurface: Surface, batchSeed: number, batchChaos: boolean, target: number, generation = 0
 let lastDashboard = 0
 function endBatch(message: string) {
   generation++
   jobs.forEach(worker => worker.terminate()); jobs = []
   run.disabled = false; stop.hidden = true; csv.hidden = !trials.length
-  if (trials.length) dashboard(trials, batchSeed, batchSurface, target, roundness)
+  if (trials.length) dashboard(trials, batchSeed, batchSurface, target, roundness, batchChaos)
   batchStatus.textContent = `${message} · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
 }
 function launch() {
   if (jobs.length) return
   const runId = ++generation
   target = Number(get<HTMLSelectElement>('trials').value)
-  batchSeed = seed; batchSurface = surface; trials = []; lastDashboard = 0
+  batchSeed = seed; batchSurface = surface; batchChaos = chaos; trials = []; lastDashboard = 0
   let active = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
   progress.max = target; progress.value = 0
   get('progress-area').hidden = false
@@ -142,11 +150,11 @@ function launch() {
         trials.push(...data.trials)
         progress.value = trials.length
         batchStatus.textContent = `Running · ${trials.length.toLocaleString()} / ${target.toLocaleString()}`
-        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target, roundness); lastDashboard = performance.now() }
+        if (performance.now() - lastDashboard > 450) { dashboard(trials, batchSeed, batchSurface, target, roundness, batchChaos); lastDashboard = performance.now() }
         if (data.done && --active === 0) endBatch('Complete')
       }
       worker.onerror = () => { if (runId === generation) endBatch('Worker failed; batch incomplete') }
-      worker.postMessage({ base: batchSeed, first: i, end: target, stride, surface: batchSurface })
+      worker.postMessage({ base: batchSeed, first: i, end: target, stride, surface: batchSurface, chaos: batchChaos })
     }
   } catch { endBatch('Workers unavailable in this browser') }
 }
@@ -155,15 +163,15 @@ stop.addEventListener('click', () => endBatch('Stopped'))
 get('report-meta').addEventListener('click', e => {
   const record = (e.target as Element).closest<HTMLButtonElement>('[data-replay]')
   if (!record?.dataset.replay) return
-  seedField.value = record.dataset.replay; surfaceField.value = batchSurface
+  seedField.value = record.dataset.replay; surfaceField.value = batchSurface; chaosField.checked = batchChaos
   reset(); get('arena').scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' }); play.focus({ preventScroll: true })
 })
 csv.addEventListener('click', () => {
-  const columns = ['race_seed', 'surface', 'logo', 'slot', 'finish_seconds', 'absolute_revolutions', 'peak_speed_units_per_second', ...sections.map(s => `sector_${s.id}_elapsed_seconds`)]
+  const columns = ['race_seed', 'surface', 'logo', 'slot', 'finish_seconds', 'absolute_revolutions', 'peak_speed_units_per_second', 'chaos', 'interference', ...sections.map(s => `sector_${s.id}_elapsed_seconds`)]
   const rows = trials.toSorted((a, b) => a.seed - b.seed).flatMap(({ seed, results }) => results.map((entry, id) =>
-    [seed, batchSurface, roster[id].id, entry.lane + 1, entry.finish?.toFixed(6) ?? '', entry.turns.toFixed(4), entry.peakSpeed.toFixed(4), ...sections.map((_, i) => entry.splits[i]?.toFixed(6) ?? '')].join(',')))
+    [seed, batchSurface, roster[id].id, entry.lane + 1, entry.finish?.toFixed(6) ?? '', entry.turns.toFixed(4), entry.peakSpeed.toFixed(4), Number(batchChaos), hazards.filter((_, i) => entry.impacts & (1 << i)).map(h => h.key).join('|'), ...sections.map((_, i) => entry.splits[i]?.toFixed(6) ?? '')].join(',')))
   const blobURL = URL.createObjectURL(new Blob([[columns.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a'); a.href = blobURL; a.download = `logobench-${batchSurface}-${batchSeed}-${trials.length}.csv`; a.click()
+  const a = document.createElement('a'); a.href = blobURL; a.download = `logobench-${batchSurface}-${batchSeed}-${trials.length}${batchChaos ? '-chaos' : ''}.csv`; a.click()
   setTimeout(() => URL.revokeObjectURL(blobURL), 1000)
 })
 

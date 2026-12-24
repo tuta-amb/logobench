@@ -1,7 +1,7 @@
 namespace logobench;
 
 const N: u64 = 8
-const ROW: u64 = 81
+const ROW: u64 = 89
 const METRICS: u64 = 72
 // Output: winner counts, grid wins, pair wins, pair decisions, then per-logo counts and medians
 // for finish, rotations/s, peak speed and six split durations. Footer: no winner, record logo/seed/time.
@@ -54,8 +54,8 @@ fn collect(mut scratch: [f64], mut counts: [u64; 72], max: u64, metric: u64, val
 @export("logo_report")
 pub fn report(rows: [f64], mut scratch: [f64], mut out: [f64]) -> u32 {
     let count = rows.len() / ROW
-    if rows.len() % ROW != 0 || count > 3000 || scratch.len() < METRICS * count || out.len() < FOOTER + 4 { return 0 }
-    for i in 0..(FOOTER + 4) { out[i] = 0.0 }
+    if rows.len() % ROW != 0 || count > 3000 || scratch.len() < METRICS * count || out.len() < FOOTER + 10 { return 0 }
+    for i in 0..(FOOTER + 10) { out[i] = 0.0 }
     out[FOOTER + 3] = -1.0
     let counts: [u64; 72] = [0; 72]
     for i in 0..count {
@@ -64,7 +64,7 @@ pub fn report(rows: [f64], mut scratch: [f64], mut out: [f64]) -> u32 {
         let finish = -1.0
         let lane = 99.0
         for j in 0..N {
-            let a = base + j * 10
+            let a = base + j * 11
             let t = rows[a]
             let slot = rows[a + 1]
             if ahead(t, finish, slot, lane) { win = j; finish = t; lane = slot }
@@ -81,8 +81,15 @@ pub fn report(rows: [f64], mut scratch: [f64], mut out: [f64]) -> u32 {
                 collect(mut scratch, mut counts, count, m + 3 + k, split - prev)
                 prev = split
             }
+            let impacts = rows[a + 10].to_u32()
+            for k in 0..3 {
+                if impacts & (1 << k).to_u32() != 0 {
+                    out[FOOTER + 4 + k] += 1.0
+                    if t < 0.0 { out[FOOTER + 7 + k] += 1.0 }
+                }
+            }
             for k in 0..j {
-                let b = base + k * 10
+                let b = base + k * 11
                 let other = rows[b]
                 if t >= 0.0 || other >= 0.0 {
                     let x = j * N + k

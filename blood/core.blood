@@ -89,7 +89,7 @@ pub fn solve(mut a: Pose, mut b: Pose, mu: f64, measure: bool) -> f64 {
 }
 
 @export("logo_advance")
-pub fn advance(config: [f64], mut frame: [f64], gates: [f64], first: u32, steps: u32, dynamic: u32, moving: u32, total: u32, mu: f64, measure: u32) -> u32 {
+pub fn advance(config: [f64], mut frame: [f64], gates: [f64], first: u32, steps: u32, dynamic: u32, moving: u32, total: u32, mu: f64, measure: u32, mut hazard: [f64]) -> u32 {
     let amt = total.to_u64()
     let act = dynamic.to_u64()
     let rot = moving.to_u64()
@@ -100,6 +100,7 @@ pub fn advance(config: [f64], mut frame: [f64], gates: [f64], first: u32, steps:
     let tick = first
     let end = std.num.min(first + steps, LIMIT)
     while tick < end {
+        if act == 8 { apply_chaos(mut all, mut frame, mut hazard, tick) }
         let prev_y: [f64; 45] = [0.0; 45]
         let slip: [f64; 45] = [-1.0; 45]
         for i in 0..rot {
