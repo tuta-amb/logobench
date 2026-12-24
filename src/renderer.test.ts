@@ -34,12 +34,14 @@ test('spectator timing, standings and direct worker racing finish the same repla
     for (let i = 0; i < 650 && !view.complete; i++) view = sim.spectate(1 / 60, 4, true, false)
     expect(view.complete).toBe(true)
     expect(view.finished).toBe(8)
+    // Read the live WASM view before a second race can grow memory and detach it.
+    const winner = view.ids[0]
     const actual = sim.results(), expected = runRace(314159, 'track')
     for (const [i, result] of actual.entries()) {
       expect(result.finish!).toBeCloseTo(expected[i].finish!, 5)
       expect(result.lane).toBe(expected[i].lane)
     }
-    expect(view.ids[0]).toBe(7)
+    expect(winner).toBe(7)
   } finally { sim.dispose() }
 })
 

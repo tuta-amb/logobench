@@ -5,6 +5,9 @@ const BASE: u32 = 0xcfe6e3
 const OUTSIDE: u32 = 0x28342e
 const LIVE: u32 = 0x69e9cd
 const SPRITE: u64 = 64
+const SAHUR_W: u64 = 70
+const SAHUR_H: u64 = 160
+const SAHUR_OFFSET: u64 = MAX_RACERS * SPRITE * SPRITE
 const TRACK_W: f64 = 14.0
 const TRACK_H: f64 = 47.0
 
@@ -246,7 +249,7 @@ fn racer(mut p: [u32], v: View, config: [f64], frame: [f64], art: [f64], atlas: 
     }
 }
 
-fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool) {
+fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool, atlas: [u32]) {
     if hazard.len() < CHAOS_WIDTH || hazard[9] < 0.0 || tick - hazard[9] >= SHOW_CHAOS_TICKS { return }
     let kind = hazard[10].to_u32()
     let x = hazard[11]; let y = hazard[12]; let side = hazard[13]
@@ -262,25 +265,28 @@ fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool) {
     }
     if mini { return }
     if kind == 1 {
-        // Original little wooden mascot: face, grain and an oversized cartoon bat.
-        let log = std.num.clamp(x - 1.02 * side, 0.49, TRACK_W - 0.49)
-        line(mut p, v, vec(log - 0.18, y + 0.23), vec(log - 0.30, y + 0.77), 0.09, INK)
-        line(mut p, v, vec(log + 0.14, y + 0.23), vec(log + 0.25, y + 0.77), 0.09, INK)
-        line(mut p, v, vec(log, y - 0.83), vec(log, y + 0.14), 0.71, INK)
-        line(mut p, v, vec(log, y - 0.83), vec(log, y + 0.14), 0.61, 0x5084c3)
-        line(mut p, v, vec(log - 0.21, y - 0.63), vec(log - 0.21, y + 0.19), 0.04, 0x386494)
-        line(mut p, v, vec(log + 0.21, y - 0.63), vec(log + 0.21, y + 0.19), 0.045, 0x386494)
-        disc(mut p, v, log - 0.10, y - 0.64, 0.083, 0xecfbfb)
-        disc(mut p, v, log + 0.10, y - 0.64, 0.083, 0xecfbfb)
-        disc(mut p, v, log - 0.09, y - 0.64, 0.041, INK)
-        disc(mut p, v, log + 0.12, y - 0.64, 0.041, INK)
-        line(mut p, v, vec(log - 0.10, y - 0.41), vec(log, y - 0.34), 0.04, INK)
-        line(mut p, v, vec(log, y - 0.34), vec(log + 0.11, y - 0.41), 0.04, INK)
-        let hand = vec(log + 0.47 * side, y - 0.19)
-        line(mut p, v, vec(log, y - 0.10), hand, 0.10, INK)
-        let tip = vec(log + 1.42 * side, y - 0.94)
-        line(mut p, v, hand, tip, 0.16, INK)
-        line(mut p, v, plus(hand, mul(minus(tip, hand), 0.43)), tip, 0.23, 0x4b9bde)
+        let h = 2.1
+        let w = h * SAHUR_W.to_f64() / SAHUR_H.to_f64()
+        let cx = std.num.clamp(x - 0.72 * side, w * 0.5, TRACK_W - w * 0.5)
+        let a = point(v, cx - w * 0.5, y - 1.65)
+        let b = point(v, cx + w * 0.5, y - 1.65 + h)
+        let x0 = std.num.max(v.left, std.f64.floor(a.x).to_i32())
+        let x1 = std.num.min(v.right, std.f64.ceil(b.x).to_i32())
+        let y0 = std.num.max(v.top, std.f64.floor(a.y).to_i32())
+        let y1 = std.num.min(v.bottom, std.f64.ceil(b.y).to_i32())
+        if x0 < x1 && y0 < y1 {
+            for py in y0..y1 {
+                let sy = std.num.clamp((py.to_f64() + 0.5 - a.y) / (b.y - a.y), 0.0, 1.0)
+                let row = std.num.min((sy * SAHUR_H.to_f64()).to_u64(), SAHUR_H - 1) * SAHUR_W
+                for px in x0..x1 {
+                    let sx = std.num.clamp((px.to_f64() + 0.5 - a.x) / (b.x - a.x), 0.0, 1.0)
+                    let col = std.num.min((sx * SAHUR_W.to_f64()).to_u64(), SAHUR_W - 1)
+                    let mirrored = if side > 0.0 { SAHUR_W - 1 - col } else { col }
+                    let pixel = atlas[SAHUR_OFFSET + row + mirrored]
+                    blend(mut p, (py * v.width + px).to_u64(), pixel, pixel >> 24)
+                }
+            }
+        }
     } else if kind == 2 {
         disc(mut p, v, x, y - 0.73, 0.26, color)
         line(mut p, v, vec(x - 0.12, y - 0.73), vec(x + 0.12, y - 0.73), 0.08, 0xecfbfb)
@@ -295,7 +301,7 @@ fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool) {
 
 fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool, hazard: [f64], tick: f64, field: u64) {
     scenery(mut p, v, art, gates, frame, mini, field)
-    hazard_marker(mut p, v, hazard, tick, mini)
+    hazard_marker(mut p, v, hazard, tick, mini, atlas)
     for i in 0..field { racer(mut p, v, config, frame, art, atlas, i, hulls) }
 }
 
@@ -304,7 +310,7 @@ pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64
     let field = field_count.to_u64()
     if field != 8 && field != MAX_RACERS { return 0 }
     if width < 1 || width > 4096 || height < 1 || height > 4096 || density <= 0.0 || p.len() < (width * height).to_u64()
-        || frame.len() < (field + 3) * FRAME_WIDTH || config.len() < (field + 3) * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < MAX_RACERS * SPRITE * SPRITE || art.len() < (MAX_RACERS + 3) * 9 { return 0 }
+        || frame.len() < (field + 3) * FRAME_WIDTH || config.len() < (field + 3) * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < SAHUR_OFFSET + SAHUR_W * SAHUR_H || art.len() < (MAX_RACERS + 3) * 9 { return 0 }
     let overview = flags & 1 != 0
     let hulls = flags & 2 != 0
     for i in 0..(width * height).to_u64() { p[i] = rgba(OUTSIDE) }

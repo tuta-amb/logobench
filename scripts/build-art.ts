@@ -4,7 +4,7 @@ import { bats, bumpers, rails, wedges } from '../src/course'
 import { roster } from '../src/roster'
 import shapes from '../src/shapes.json'
 
-// Renderer protocol: one sprite rectangle per logo, three bat lengths, then scenery commands.
+// Renderer protocol: one sprite rectangle per logo, three bat lengths, then scenery commands. RGBA pixels follow: logos, then Sahur.
 const commands = [
   ...shapes.map(({ image }) => image),
   ...bats.map(({ length }) => [length]),
@@ -24,8 +24,10 @@ const sprites = await Promise.all(roster.map(async ({ asset }) => {
   if (image.width !== ssize || image.height !== ssize) throw new Error(`Invalid sprite size: ${asset}`)
   return PNG.sync.read(Buffer.from(image.asPng())).data
 }))
+const sahur = PNG.sync.read(Buffer.from(await Bun.file('art/sahur.png').bytes()))
+if (sahur.width !== 70 || sahur.height !== 160) throw new Error('Invalid Sahur sprite size')
 const header = Buffer.alloc(8 + commands.length * 9 * 8)
 header.writeUInt32LE(commands.length * 9)
 header.writeUInt32LE(ssize, 4)
 for (const [i, args] of commands.entries()) for (const [j, n] of args.entries()) header.writeDoubleLE(n, 8 + (i * 9 + j) * 8)
-await Bun.write('src/bin/track-art.bin.gz', Bun.gzipSync(Buffer.concat([header, ...sprites])))
+await Bun.write('src/bin/track-art.bin.gz', Bun.gzipSync(Buffer.concat([header, ...sprites, sahur.data])))

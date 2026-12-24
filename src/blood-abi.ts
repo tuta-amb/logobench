@@ -73,8 +73,9 @@ export async function loadArt(bytes?: ArrayBuffer) {
     bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   }
   const header = new DataView(bytes)
-  const words = header.getUint32(0, true), pixels = header.getUint32(4, true) ** 2 * 10
-  if (words < 117 || words % 9 || pixels !== 10 * 64 ** 2 || bytes.byteLength !== 8 + 8 * words + 4 * pixels) throw new Error('Invalid race art')
+  const words = header.getUint32(0, true), size = header.getUint32(4, true)
+  const pixels = 10 * size ** 2 + 70 * 160
+  if (words < 117 || words % 9 || size !== 64 || bytes.byteLength !== 8 + 8 * words + 4 * pixels) throw new Error('Invalid race art')
   const ptr = engine.blood_alloc(bytes.byteLength - 8, 16)
   if (!ptr) throw new Error('Race art allocation failed')
   new Uint8Array(engine.memory.buffer, ptr, bytes.byteLength - 8).set(new Uint8Array(bytes, 8))
