@@ -1,0 +1,24 @@
+namespace logobench;
+
+test "seed 314159 retains the known eight-lane permutation" {
+    let frame: [f64; 253] = [0.0; 253]
+    assert init(mut frame, 314159) == 1
+    let expected: [f64; 8] = [3.0, 0.0, 2.0, 6.0, 4.0, 1.0, 5.0, 7.0]
+    for i in 0..8 { assert frame[i * FRAME_WIDTH + 6] == expected[i] }
+}
+
+test "overlapping round controls have the correct separating normal" {
+    let a = empty()
+    let b = empty()
+    a.radius = 0.5
+    b.radius = 0.5
+    b.at = vec(0.75, 0.0)
+    a.lr = vec(-0.5, 0.5)
+    b.lr = vec(0.25, 1.25)
+    a.tb = vec(-0.5, 0.5)
+    b.tb = vec(-0.5, 0.5)
+    let hit = polygons(a, b)
+    assert hit.depth == 0.25
+    assert hit.normal.x == -1.0
+    assert hit.point.x == 0.375
+}

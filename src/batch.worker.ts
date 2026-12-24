@@ -1,8 +1,10 @@
+import { loadBlood } from "./blood-abi"
 import { runRace, trialSeed } from './physics'
 import type { Surface } from './course'
 import type { Trial } from './stats'
 
-self.onmessage = ({ data }: MessageEvent<{ base: number; first: number; end: number; stride: number; surface: Surface }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ base: number; first: number; end: number; stride: number; surface: Surface }>) => {
+  await loadBlood()
   const { base, first, end, stride, surface } = data
   let pending: Trial[] = []
   for (let i = first; i < end; i += stride) {

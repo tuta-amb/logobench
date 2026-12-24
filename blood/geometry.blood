@@ -1,0 +1,196 @@
+namespace logobench;
+
+@derive(Copy)
+pub struct V { pub x: f64, pub y: f64 }
+@inline pub fn vec(x: f64, y: f64) -> V { V { x: x, y: y } }
+@inline pub fn plus(a: V, b: V) -> V { vec(a.x + b.x, a.y + b.y) }
+@inline pub fn minus(a: V, b: V) -> V { vec(a.x - b.x, a.y - b.y) }
+@inline pub fn mul(a: V, k: f64) -> V { vec(a.x * k, a.y * k) }
+@inline pub fn dot(a: V, b: V) -> f64 { a.x * b.x + a.y * b.y }
+@inline pub fn cross(a: V, b: V) -> f64 { a.x * b.y - a.y * b.x }
+@inline pub fn perp(a: V) -> V { vec(-a.y, a.x) }
+@inline pub fn rotation(a: V, c: f64, s: f64) -> V { vec(c * a.x - s * a.y, s * a.x + c * a.y) }
+
+pub const MAX_POINTS: u64 = 12
+pub const SHAPE_WIDTH: u64 = 32
+pub const FRAME_WIDTH: u64 = 23
+pub const MAX_OBJECTS: u64 = 45
+
+@derive(Copy)
+pub struct Pose {
+    pub at: V,
+    pub local_center: V,
+    pub points: [V; 12],
+    pub len: u64,
+    pub radius: f64,
+    pub lr: V,
+    pub tb: V,
+    pub vel: V,
+    pub ang: f64,
+    pub spin: f64,
+    pub inverse_mass: f64,
+    pub inverse_inertia: f64,
+    pub restitution: f64,
+}
+
+pub fn empty() -> Pose {
+    Pose { at: vec(0.0, 0.0), local_center: vec(0.0, 0.0), points: [vec(0.0, 0.0); 12], len: 0,
+        radius: 0.0, lr: vec(0.0, 0.0), tb: vec(0.0, 0.0), vel: vec(0.0, 0.0), ang: 0.0,
+        spin: 0.0, inverse_mass: 0.0, inverse_inertia: 0.0, restitution: 0.0 }
+}
+
+pub fn pose(config: [f64], frame: [f64], id: u64) -> Pose {
+    let g = id * SHAPE_WIDTH
+    let p = id * FRAME_WIDTH
+    let body = empty()
+    body.at = vec(frame[p], frame[p + 1])
+    body.vel = vec(frame[p + 2], frame[p + 3])
+    body.ang = frame[p + 4]
+    body.spin = frame[p + 5]
+    body.local_center = vec(config[g + 4], config[g + 5])
+    body.len = config[g].to_u64()
+    body.radius = config[g + 1]
+    body.inverse_mass = config[g + 2]
+    body.inverse_inertia = config[g + 3]
+    body.restitution = config[g + 6]
+    relocate(mut body, config, id)
+    body
+}
+
+pub fn relocate(mut body: Pose, config: [f64], id: u64) {
+    if body.len == 0 {
+        body.lr = vec(body.at.x - body.radius, body.at.x + body.radius)
+        body.tb = vec(body.at.y - body.radius, body.at.y + body.radius)
+        return
+    }
+    let g = id * SHAPE_WIDTH + 8
+    let c = std.f64.cos(body.ang)
+    let s = std.f64.sin(body.ang)
+    let lo_x = 1.0e10
+    let lo_y = 1.0e10
+    let hi_x = -1.0e10
+    let hi_y = -1.0e10
+    for i in 0..body.len {
+        let v = vec(config[g + 2 * i], config[g + 2 * i + 1])
+        let w = plus(body.at, rotation(v, c, s))
+        body.points[i] = w
+        lo_x = std.num.min(lo_x, w.x)
+        lo_y = std.num.min(lo_y, w.y)
+        hi_x = std.num.max(hi_x, w.x)
+        hi_y = std.num.max(hi_y, w.y)
+    }
+    body.lr = vec(lo_x, hi_x)
+    body.tb = vec(lo_y, hi_y)
+}
+
+pub fn shift(mut body: Pose, offset: V) {
+    body.at = plus(body.at, offset)
+    body.lr = plus(body.lr, vec(offset.x, offset.x))
+    body.tb = plus(body.tb, vec(offset.y, offset.y))
+    for i in 0..body.len { body.points[i] = plus(body.points[i], offset) }
+}
+
+@derive(Copy)
+pub struct Contact { pub depth: f64, pub normal: V, pub point: V }
+
+pub fn overlaps(a: Pose, b: Pose) -> bool {
+    a.lr.x < b.lr.y && b.lr.x < a.lr.y && a.tb.x < b.tb.y && b.tb.x < a.tb.y
+}
+
+pub fn extent(body: Pose, axis: V) -> V {
+    if body.len == 0 {
+        let p = dot(body.at, axis)
+        return vec(p - body.radius, p + body.radius)
+    }
+    let lo = dot(body.points[0], axis)
+    let hi = lo
+    for i in 1..body.len {
+        let v = dot(body.points[i], axis)
+        lo = std.num.min(lo, v)
+        hi = std.num.max(hi, v)
+    }
+    vec(lo, hi)
+}
+
+pub fn feature(body: Pose, axis: V, threshold: f64) -> V {
+    let t = perp(axis)
+    if body.len == 0 {
+        let p = dot(body.at, t)
+        return vec(p, p)
+    }
+    let lo = 1.0e10
+    let hi = -1.0e10
+    for i in 0..body.len {
+        let p = body.points[i]
+        if dot(p, axis) >= threshold - 0.023 {
+            let x = dot(p, t)
+            lo = std.num.min(lo, x)
+            hi = std.num.max(hi, x)
+        }
+    }
+    vec(lo, hi)
+}
+
+pub fn axis_test(a: Pose, b: Pose, axis: V, mut best: Contact) -> bool {
+    let l = std.f64.sqrt(dot(axis, axis))
+    if l < 0.000001 { return true }
+    let n = mul(axis, 1.0 / l)
+    let ca = extent(a, n)
+    let cb = extent(b, n)
+    let forward = cb.y - ca.x
+    let backward = ca.y - cb.x
+    if forward <= 0.0 || backward <= 0.0 { return false }
+    if forward < backward {
+        if forward < best.depth { best = Contact { depth: forward, normal: n, point: vec(0.0, 0.0) } }
+    } else {
+        if backward < best.depth { best = Contact { depth: backward, normal: mul(n, -1.0), point: vec(0.0, 0.0) } }
+    }
+    true
+}
+
+pub fn closest(poly: Pose, to: V) -> V {
+    let best = poly.points[0]
+    let d = minus(best, to)
+    let near = dot(d, d)
+    for i in 1..poly.len {
+        let next = poly.points[i]
+        d = minus(next, to)
+        let score = dot(d, d)
+        if score < near {
+            near = score
+            best = next
+        }
+    }
+    best
+}
+
+pub fn polygons(a: Pose, b: Pose) -> Contact {
+    let none = Contact { depth: 0.0, normal: vec(0.0, 0.0), point: vec(0.0, 0.0) }
+    let best = Contact { depth: 1.0e10, normal: vec(1.0, 0.0), point: vec(0.0, 0.0) }
+    if !overlaps(a, b) { return none }
+    for i in 0..a.len {
+        let direction = perp(minus(a.points[(i + 1) % a.len], a.points[i]))
+        if !axis_test(a, b, direction, mut best) { return none }
+    }
+    for i in 0..b.len {
+        let direction = perp(minus(b.points[(i + 1) % b.len], b.points[i]))
+        if !axis_test(a, b, direction, mut best) { return none }
+    }
+    if a.len == 0 && b.len == 0 {
+        if !axis_test(a, b, minus(a.at, b.at), mut best) { return none }
+    } else if a.len == 0 {
+        if !axis_test(a, b, minus(a.at, closest(b, a.at)), mut best) { return none }
+    } else if b.len == 0 {
+        if !axis_test(a, b, minus(closest(a, b.at), b.at), mut best) { return none }
+    }
+    if best.depth > 1.0e8 { return none }
+    let axis = best.normal
+    let amin = extent(a, axis).x
+    let bmax = extent(b, axis).y
+    let n_axis = mul(axis, -1.0)
+    let af = feature(a, n_axis, -amin)
+    let bf = feature(b, axis, bmax)
+    let along = (std.num.max(-af.y, bf.x) + std.num.min(-af.x, bf.y)) * 0.5
+    best.point = plus(mul(axis, (amin + bmax) * 0.5), mul(perp(axis), along))
+    best
+}

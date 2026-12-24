@@ -1,3 +1,4 @@
+import { loadBlood } from "./blood-abi"
 import '@fontsource-variable/space-grotesk/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
@@ -19,6 +20,7 @@ const parseSeed = (value: string | null) => value && /^\d+$/.test(value) && Numb
 const parseSurface = (value: string | null): Surface => value && Object.hasOwn(GRIP, value) ? value as Surface : 'track'
 seedField.value = String(parseSeed(url.searchParams.get('seed')))
 surfaceField.value = parseSurface(url.searchParams.get('surface'))
+await loadBlood()
 let seed = parseSeed(seedField.value), surface = parseSurface(surfaceField.value)
 let sim = race(seed, surface), playing = false, timeCredit = 0, lastFrame = 0, camera = 0, frame = 0, lastBoardAt = -1
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -79,6 +81,7 @@ function requestDraw() { if (!frame) frame = requestAnimationFrame(render) }
 function reset(updateURL = true) {
   seed = parseSeed(seedField.value); surface = parseSurface(surfaceField.value)
   seedField.value = String(seed)
+  sim.dispose()
   sim = race(seed, surface); playing = false; timeCredit = 0; lastFrame = 0; camera = 1; lastBoardAt = -1
   if (updateURL) replaceURL()
   refreshState(); refreshBoard(); requestDraw()

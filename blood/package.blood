@@ -1,0 +1,8 @@
+Package {
+    name: "logobench-blood"
+    src: "."
+    entry: "logobench.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["logo_*"] }
+}

@@ -1,0 +1,176 @@
+namespace logobench;
+
+pub const STEP: f64 = 1.0 / 120.0
+pub const TAU: f64 = 6.283185307179586
+pub const LIMIT: u32 = 3360
+
+@overflow(wrap)
+pub fn uniform(mut state: u32) -> f64 {
+    state += 0x6d2b79f5
+    let v = (state ^ (state >> 15)) * (state | 1)
+    v = (v + ((v ^ (v >> 7)) * (v | 61))) ^ v
+    (v ^ (v >> 14)).to_f64() / 4294967296.0
+}
+
+@export("logo_init")
+pub fn init(mut frame: [f64], seed: u32) -> u32 {
+    if frame.len() < 11 * FRAME_WIDTH { return 0 }
+    let state = seed
+    let lanes: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+    for k in 0..3 {
+        frame[(8 + k) * FRAME_WIDTH + 4] = uniform(mut state) * TAU
+    }
+    let i: u64 = 7
+    while i > 0 {
+        let j = (uniform(mut state) * (i + 1).to_f64()).to_u64()
+        let a = lanes[i]
+        lanes[i] = lanes[j]
+        lanes[j] = a
+        i -= 1
+    }
+    for j in 0..8 {
+        let p = j * FRAME_WIDTH
+        frame[p] = 1.05 + lanes[j].to_f64() * 11.9 / 7.0 + (uniform(mut state) - 0.5) * 0.16
+        frame[p + 1] = 0.78 + uniform(mut state) * 0.26
+        frame[p + 2] = 0.0
+        frame[p + 3] = 0.0
+        frame[p + 4] = uniform(mut state) * TAU
+        frame[p + 5] = 0.0
+        frame[p + 6] = lanes[j].to_f64()
+        for k in 7..FRAME_WIDTH { frame[p + k] = 0.0 }
+        frame[p + 10] = -1.0
+    }
+    1
+}
+
+@inline pub fn velocity(a: Pose, r: V) -> V {
+    plus(a.vel, mul(perp(r), a.spin))
+}
+
+@inline pub fn impulse(mut a: Pose, r: V, force: V) {
+    a.vel = plus(a.vel, mul(force, a.inverse_mass))
+    a.spin += cross(r, force) * a.inverse_inertia
+}
+
+@inline pub fn weight(a: Pose, b: Pose, ra: V, rb: V, n: V) -> f64 {
+    let ad = cross(ra, n)
+    let bd = cross(rb, n)
+    a.inverse_mass + b.inverse_mass + ad * ad * a.inverse_inertia + bd * bd * b.inverse_inertia
+}
+
+pub fn solve(mut a: Pose, mut b: Pose, mu: f64, measure: bool) -> f64 {
+    let hit = polygons(a, b)
+    if hit.depth <= 0.0 { return -1.0 }
+    let n = hit.normal
+    let tangent = perp(n)
+    let ra = minus(hit.point, a.at)
+    let rb = minus(hit.point, b.at)
+    let rv = minus(velocity(a, ra), velocity(b, rb))
+    let normal_speed = dot(rv, n)
+    if normal_speed < 0.0 {
+        let restitution = if normal_speed < -1.25 { std.num.max(a.restitution, b.restitution) } else { 0.0 }
+        let j = -(1.0 + restitution) * normal_speed / weight(a, b, ra, rb, n)
+        let force = mul(n, j)
+        impulse(mut a, ra, force)
+        impulse(mut b, rb, mul(force, -1.0))
+        let next = minus(velocity(a, ra), velocity(b, rb))
+        let jt = -dot(next, tangent) / weight(a, b, ra, rb, tangent)
+        let grip = std.num.clamp(jt, -mu * j, mu * j)
+        let drag = mul(tangent, grip)
+        impulse(mut a, ra, drag)
+        impulse(mut b, rb, mul(drag, -1.0))
+    }
+    let speed = std.f64.abs(dot(a.vel, tangent))
+    let slip = if measure && speed > 0.6 { std.f64.abs(dot(velocity(a, ra), tangent)) / speed } else { -1.0 }
+    let separation = std.num.max(0.0, hit.depth - 0.0012) * 0.68 / (a.inverse_mass + b.inverse_mass)
+    shift(mut a, mul(n, separation * a.inverse_mass))
+    if b.inverse_mass > 0.0 { shift(mut b, mul(n, -separation * b.inverse_mass)) }
+    slip
+}
+
+@export("logo_advance")
+pub fn advance(config: [f64], mut frame: [f64], gates: [f64], first: u32, steps: u32, dynamic: u32, moving: u32, total: u32, mu: f64, measure: u32) -> u32 {
+    let amt = total.to_u64()
+    let act = dynamic.to_u64()
+    let rot = moving.to_u64()
+    if amt > MAX_OBJECTS || act > rot || rot > amt || config.len() < amt * SHAPE_WIDTH
+        || frame.len() < amt * FRAME_WIDTH || gates.len() > 6 { return first }
+    let all: [Pose; 45] = [empty(); 45]
+    for i in 0..amt { all[i] = pose(config, frame, i) }
+    let tick = first
+    let end = std.num.min(first + steps, LIMIT)
+    while tick < end {
+        let prev_y: [f64; 45] = [0.0; 45]
+        let slip: [f64; 45] = [-1.0; 45]
+        for i in 0..rot {
+            let b = all[i]
+            prev_y[i] = b.at.y
+            if i < act {
+                let p = i * FRAME_WIDTH
+                b.vel.x *= 0.99989
+                b.vel.y = (b.vel.y + 15.0 * STEP) * 0.99989
+                b.spin *= 0.99985
+                b.at = plus(b.at, mul(b.vel, STEP))
+                if frame[p + 10] < 0.0 { frame[p + 8] += std.f64.abs(b.spin * STEP) }
+            }
+            b.ang += b.spin * STEP
+            relocate(mut b, config, i)
+            all[i] = b
+        }
+        for pass in 0..2 {
+            for i in 0..act {
+                let a = all[i]
+                for j in (i + 1)..amt {
+                    let b = all[j]
+                    if overlaps(a, b) {
+                        let ratio = solve(mut a, mut b, mu, measure == 1 && pass == 0)
+                        if ratio >= 0.0 { slip[i] = ratio }
+                        if j < act { all[j] = b }
+                    }
+                }
+                all[i] = a
+            }
+        }
+        for i in 0..act {
+            let p = i * FRAME_WIDTH
+            let b = all[i]
+            if slip[i] >= 0.0 {
+                frame[p + 17] += slip[i]
+                frame[p + 18] += 1.0
+            }
+            if frame[p + 10] < 0.0 {
+                let stage = frame[p + 7].to_u64()
+                frame[p + 9] = std.num.max(frame[p + 9], std.f64.sqrt(dot(b.vel, b.vel)))
+                while stage < gates.len() && b.at.y >= gates[stage] {
+                    let fall = std.num.max(0.0000001, b.at.y - prev_y[i])
+                    let subframe = std.num.clamp((gates[stage] - prev_y[i]) / fall, 0.0, 1.0)
+                    let time = (tick.to_f64() + subframe) * STEP
+                    frame[p + 11 + stage] = time
+                    stage += 1
+                    if stage == gates.len() { frame[p + 10] = time }
+                }
+                frame[p + 7] = stage.to_f64()
+            }
+        }
+        tick += 1
+        if gates.len() > 0 {
+            let complete = true
+            for i in 0..act { if frame[i * FRAME_WIDTH + 10] < 0.0 { complete = false } }
+            if complete { break }
+        }
+    }
+    for i in 0..rot {
+        let p = i * FRAME_WIDTH
+        let b = all[i]
+        frame[p] = b.at.x
+        frame[p + 1] = b.at.y
+        frame[p + 2] = b.vel.x
+        frame[p + 3] = b.vel.y
+        frame[p + 4] = b.ang
+        frame[p + 5] = b.spin
+    }
+    tick
+}
+
+@export("logo_root")
+pub fn root(flag: u32) -> u32 { flag }
