@@ -34,7 +34,7 @@ const shapes = await Promise.all(roster.map(async ({ asset }) => {
   points.sort(([ax, ay], [bx, by]) => ax - bx || ay - by)
   const hull = [...chain(points), ...chain(points.reverse())]
   // Decimate by the smallest lost triangular area. Retain some extra vertices on curved marks.
-  while (hull.length > 32 || (hull.length > 4 && hull.some((p, i) => cross(hull.at(i - 1)!, p, hull[(i + 1) % hull.length]) < 26))) {
+  while (hull.length > 12 || (hull.length > 4 && hull.some((p, i) => cross(hull.at(i - 1)!, p, hull[(i + 1) % hull.length]) < 26))) {
     let min = Infinity, index = 0
     for (let i = 0; i < hull.length; i++) {
       const area = cross(hull.at(i - 1)!, hull[i], hull[(i + 1) % hull.length])
