@@ -4,7 +4,7 @@ import { bats, bumpers, rails, wedges } from '../src/course'
 import { roster } from '../src/roster'
 import shapes from '../src/shapes.json'
 
-// Renderer protocol: eight sprite rectangles, three bat lengths, then scenery commands.
+// Renderer protocol: one sprite rectangle per logo, three bat lengths, then scenery commands.
 const commands = [
   ...shapes.map(({ image }) => image),
   ...bats.map(({ length }) => [length]),

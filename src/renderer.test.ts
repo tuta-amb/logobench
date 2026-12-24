@@ -55,9 +55,9 @@ test('Blood reports exact ties, no-winner runs, even medians and per-sector dura
   expect(result.logos[2]).toMatchObject({ wins: 1, finish: 9, finished: 2, spin: 2 })
   expect(result.logos[2].splits[5]).toEqual({ count: 2, seconds: 4 })
   expect(result.logos[5].wins).toBe(2)
-  expect(result.pairs[2 * 8 + 5]).toBe(1)
-  expect(result.pairs[5 * 8 + 2]).toBe(2)
-  expect(result.decisions[5 * 8 + 2]).toBe(3)
+  expect(result.pairs[2 * 10 + 5]).toBe(1)
+  expect(result.pairs[5 * 10 + 2]).toBe(2)
+  expect(result.decisions[5 * 10 + 2]).toBe(3)
 })
 
 test('chaos is seeded, race-changing and shared by the spectator and worker', () => {
@@ -88,5 +88,28 @@ test('chaos is seeded, race-changing and shared by the spectator and worker', ()
       expect(report.hits[i]).toBe(batch.filter(x => x.impacts & (1 << i)).length)
       expect(report.hitDNFs[i]).toBe(batch.filter(x => (x.impacts & (1 << i)) && x.finish === null).length)
     }
+  } finally { sim.dispose() }
+})
+
+test('the expanded ten-logo grid delivers ten distinct lanes, collisions and reports', () => {
+  const seed = 314159
+  const sim = race(seed, 'track', true, 10)
+  try {
+    const start = sim.spectate(0, 1, false, false)
+    expect(Array.from(start.ids, id => sim.entrants[id].lane)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(sim.roundness(8)).toBeGreaterThan(0.25)
+    expect(sim.roundness(9)).toBeGreaterThan(0.25)
+    const { ptr, read } = framebuffer()(390, 450)
+    sim.render(ptr, 390, 450, 1, 1, 0)
+    expect(new Set(new Uint32Array(read().slice().buffer)).size).toBeGreaterThan(100)
+    const outcomes = runRace(seed, 'track', true, 10)
+    expect(outcomes.length).toBe(10)
+    expect(outcomes.filter(x => x.finish !== null).length).toBeGreaterThan(8)
+    expect(outcomes).toEqual(runRace(seed, 'track', true, 10))
+    expect(outcomes.reduce((hits, x) => hits | x.impacts, 0)).toBe(7)
+    const summary = summarize([{ seed, results: outcomes }], 10)
+    expect(summary.lanes.length).toBe(10)
+    expect(summary.logos.length).toBe(10)
+    expect(summary.decisions[8 * 10 + 9]).toBe(1)
   } finally { sim.dispose() }
 })

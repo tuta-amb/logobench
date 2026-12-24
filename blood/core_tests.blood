@@ -2,7 +2,7 @@ namespace logobench;
 
 test "seed 314159 retains the known eight-lane permutation" {
     let frame: [f64; 253] = [0.0; 253]
-    assert init(mut frame, 314159) == 1
+    assert init(mut frame, 314159, 8) == 1
     let expected: [f64; 8] = [3.0, 0.0, 2.0, 6.0, 4.0, 1.0, 5.0, 7.0]
     for i in 0..8 { assert frame[i * FRAME_WIDTH + 6] == expected[i] }
 }

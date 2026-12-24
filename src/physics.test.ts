@@ -51,7 +51,7 @@ test('default grip rolls the round control and the actual OpenAI outline, not ju
   const world = race(DEFAULT_SEED, 'track')
   expect(world.roundness(7)).toBeGreaterThan(world.roundness(5))
   world.dispose()
-  expect(new Set(shapes.map(x => JSON.stringify(x.hull))).size).toBe(8)
+  expect(new Set(shapes.map(x => JSON.stringify(x.hull))).size).toBe(10)
 })
 
 test('normal surface sends most bodies across the model without scripted rescues', () => {
@@ -66,7 +66,7 @@ test('DNFs have no invented times; pairwise excludes both-DNF and intervals are 
   const report = summarize([{ seed: DEFAULT_SEED, results }])
   expect(report.logos[0].finish).toBeNull()
   expect(report.decisions[1]).toBe(0)
-  expect(report.pairs[2] + report.pairs[16]).toBe(1)
+  expect(report.pairs[2] + report.pairs[20]).toBe(1)
   expect(report.lanes.reduce((a, b) => a + b, 0)).toBe(1)
   expect(summarize([]).logos.every(l => l.finish === null)).toBe(true)
   expect(interval(0, 100)[0]).toBe(0)

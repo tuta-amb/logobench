@@ -137,7 +137,7 @@ fn label(mut p: [u32], v: View, row: [u64; 11], x: f64, y: f64) {
     }
 }
 
-fn scenery(mut p: [u32], v: View, art: [f64], gates: [f64], frame: [f64], mini: bool) {
+fn scenery(mut p: [u32], v: View, art: [f64], gates: [f64], frame: [f64], mini: bool, field: u64) {
     box_world(mut p, v, 0.0, 0.0, TRACK_W, TRACK_H, BASE)
     if !mini {
         for y in 1..47 { for x in 1..14 { disc(mut p, v, x.to_f64(), y.to_f64(), 0.022, 0x9bb3ae) } }
@@ -161,7 +161,7 @@ fn scenery(mut p: [u32], v: View, art: [f64], gates: [f64], frame: [f64], mini: 
     line(mut p, v, vec(TRACK_W, 0.0), vec(TRACK_W, TRACK_H), 0.09, INK)
     line(mut p, v, vec(0.0, 46.65), vec(TRACK_W, 46.65), 0.14, INK)
     // Scene command encoding: kind + eight numeric parameters per record.
-    for i in 11..(art.len() / 9) {
+    for i in (MAX_RACERS + 3)..(art.len() / 9) {
         let j = i * 9
         let kind = art[j].to_u32()
         let x = art[j + 1]
@@ -181,10 +181,10 @@ fn scenery(mut p: [u32], v: View, art: [f64], gates: [f64], frame: [f64], mini: 
         }
     }
     for i in 0..3 {
-        let j = (8 + i) * FRAME_WIDTH
+        let j = (field + i) * FRAME_WIDTH
         let c = vec(frame[j], frame[j + 1])
         let a = frame[j + 4]
-        let r = art[(8 + i) * 9] * 0.5 - 0.11
+        let r = art[(MAX_RACERS + i) * 9] * 0.5 - 0.11
         let d = vec(std.f64.cos(a) * r, std.f64.sin(a) * r)
         line(mut p, v, minus(c, d), plus(c, d), 0.22, 0x2542a4)
         disc(mut p, v, c.x, c.y, 0.21, INK)
@@ -293,16 +293,18 @@ fn hazard_marker(mut p: [u32], v: View, hazard: [f64], tick: f64, mini: bool) {
     }
 }
 
-fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool, hazard: [f64], tick: f64) {
-    scenery(mut p, v, art, gates, frame, mini)
+fn paint_world(mut p: [u32], v: View, config: [f64], frame: [f64], gates: [f64], art: [f64], atlas: [u32], mini: bool, hulls: bool, hazard: [f64], tick: f64, field: u64) {
+    scenery(mut p, v, art, gates, frame, mini, field)
     hazard_marker(mut p, v, hazard, tick, mini)
-    for i in 0..8 { racer(mut p, v, config, frame, art, atlas, i, hulls) }
+    for i in 0..field { racer(mut p, v, config, frame, art, atlas, i, hulls) }
 }
 
 @export("logo_render")
-pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64], gates: [f64], width: i32, height: i32, density: f64, target: f64, flags: u32, hazard: [f64], tick: f64) -> u32 {
+pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64], gates: [f64], width: i32, height: i32, density: f64, target: f64, flags: u32, hazard: [f64], tick: f64, field_count: u32) -> u32 {
+    let field = field_count.to_u64()
+    if field != 8 && field != MAX_RACERS { return 0 }
     if width < 1 || width > 4096 || height < 1 || height > 4096 || density <= 0.0 || p.len() < (width * height).to_u64()
-        || frame.len() < 11 * FRAME_WIDTH || config.len() < 11 * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < 8 * SPRITE * SPRITE || art.len() < 11 * 9 { return 0 }
+        || frame.len() < (field + 3) * FRAME_WIDTH || config.len() < (field + 3) * SHAPE_WIDTH || gates.len() < 6 || atlas.len() < MAX_RACERS * SPRITE * SPRITE || art.len() < (MAX_RACERS + 3) * 9 { return 0 }
     let overview = flags & 1 != 0
     let hulls = flags & 2 != 0
     for i in 0..(width * height).to_u64() { p[i] = rgba(OUTSIDE) }
@@ -315,14 +317,14 @@ pub fn render(mut p: [u32], atlas: [u32], art: [f64], config: [f64], frame: [f64
     let camera = if overview { std.num.min(0.0, (TRACK_H - show) / 2.0) } else { std.num.max(0.0, std.num.min(TRACK_H - show, target - show * 0.44)) }
     let left = (w - TRACK_W * scale) * 0.5
     let v = View { width: width, left: std.f64.floor(left).to_i32(), right: std.f64.ceil(w - left).to_i32(), top: 0, bottom: height, ox: left, oy: -camera * scale, scale: scale }
-    paint_world(mut p, v, config, frame, gates, art, atlas, false, hulls, hazard, tick)
+    paint_world(mut p, v, config, frame, gates, art, atlas, false, hulls, hazard, tick, field)
     if side > 0.0 && !overview && h > 64.0 * density {
         let ms = std.num.min(2.56 * density, (h - 48.0 * density) / TRACK_H)
         let mw = TRACK_W * ms
         let ml = w - (side + mw) * 0.5
         let mt = 23.0 * density
         let m = View { width: width, left: std.f64.floor(ml).to_i32(), right: std.f64.ceil(ml + mw).to_i32(), top: std.f64.floor(mt).to_i32(), bottom: std.f64.ceil(mt + TRACK_H * ms).to_i32(), ox: ml, oy: mt, scale: ms }
-        paint_world(mut p, m, config, frame, gates, art, atlas, true, false, hazard, tick)
+        paint_world(mut p, m, config, frame, gates, art, atlas, true, false, hazard, tick, field)
         let border = View { width: width, left: 0, right: width, top: 0, bottom: height, ox: 0.0, oy: 0.0, scale: 1.0 }
         let y = mt + camera * ms
         let b = y + std.num.min(show, TRACK_H) * ms

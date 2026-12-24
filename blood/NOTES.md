@@ -15,12 +15,12 @@ bun test
 bun run build
 ```
 
-The final binary is about 70 kB (23 kB gzip), with no host imports; the same module runs in the main page and batch workers. The round-control and marked-body rig use the same collision loop as the race. In the frame sample, the OpenAI hull’s mean contact slip was 81.6% on Ice versus 1.8% on Track. Seed 314159 on Track completed all eight, with OpenAI first in 8.05 s. Chromium passed the visible watch controls, replay link, worker batch, reports and CSV. This is a discrete contact solver for one course, not a general-purpose replacement for Box2D. It uses a single representative contact point per pair, no continuous time-of-impact solver, and two ordered impulse passes per step.
+The final binary is about 75 kB (25 kB gzip), with no host imports; the same module runs in the main page and batch workers. The round-control and marked-body rig use the same collision loop as the race. In the frame sample, the OpenAI hull’s mean contact slip was 81.6% on Ice versus 1.8% on Track. Classic eight-logo seed 314159 on Track completed all eight, with OpenAI first in 8.05 s. Chromium passed the visible watch controls, replay link, worker batch, reports and CSV. This is a discrete contact solver for one course, not a general-purpose replacement for Box2D. It uses a single representative contact point per pair, no continuous time-of-impact solver, and two ordered impulse passes per step.
 
 ## Browser boundary
 
 - `render.blood` owns the camera viewport, track geometry drawing, outlines, label pixels, logo sampling and compositing, minimap and checkerboard. `spectator.blood` owns the fixed-step time budget, camera easing and live ordering. `report.blood` owns seed strides, winner and slot counts, pairwise outcomes, split and finish medians, roundness and Wilson intervals.
-- The renderer blits one RGBA buffer per frame. The DOM does not draw any pieces of the course. Browser text outside the canvas stays HTML so that controls, standings and result tables remain accessible. The build-time sprite atlas is about 11 kB compressed.
+- The renderer blits one RGBA buffer per frame. The DOM does not draw any pieces of the course. Browser text outside the canvas stays HTML so that controls, standings and result tables remain accessible. The build-time sprite atlas is about 12 kB compressed.
 - Compared with the prior Blood experiment, combined minified page and worker JavaScript is about 21 kB instead of 32 kB. The remaining browser code is the host interface, markup, event handling and result/CSV serialization. This is a byte count, not a claim that every part of the website was replaced with Blood.
 
 ## Issues encountered

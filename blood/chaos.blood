@@ -26,14 +26,14 @@ pub fn chaos_plan(mut event: [f64], seed: u32, enabled: u32) -> u32 {
     1
 }
 
-pub fn apply_chaos(mut all: [Pose; 45], mut frame: [f64], mut event: [f64], tick: u32) {
+pub fn apply_chaos(mut all: [Pose; 47], mut frame: [f64], mut event: [f64], tick: u32, field: u64) {
     if event.len() < CHAOS_WIDTH { return }
     let index: u64 = 3
     for i in 0..3 { if event[i] > 0.0 && event[i] == tick.to_f64() { index = i } }
     if index == 3 { return }
-    let active: [u64; 8] = [0; 8]
+    let active: [u64; 10] = [0; 10]
     let count: u64 = 0
-    for i in 0..8 {
+    for i in 0..field {
         if frame[i * FRAME_WIDTH + 10] < 0.0 { active[count] = i; count += 1 }
     }
     if count == 0 { return }
@@ -44,7 +44,7 @@ pub fn apply_chaos(mut all: [Pose; 45], mut frame: [f64], mut event: [f64], tick
     event[9] = tick.to_f64()
     event[10] = kind.to_f64()
     event[11] = c.x; event[12] = c.y; event[13] = sign
-    for i in 0..8 {
+    for i in 0..field {
         if frame[i * FRAME_WIDTH + 10] < 0.0 {
             let b = all[i]
             let d = minus(b.at, c)

@@ -14,7 +14,8 @@ pub struct V { pub x: f64, pub y: f64 }
 pub const MAX_POINTS: u64 = 12
 pub const SHAPE_WIDTH: u64 = 32
 pub const FRAME_WIDTH: u64 = 23
-pub const MAX_OBJECTS: u64 = 45
+pub const MAX_OBJECTS: u64 = 47
+pub const MAX_RACERS: u64 = 10
 
 @derive(Copy)
 pub struct Pose {

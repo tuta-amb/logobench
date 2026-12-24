@@ -3,18 +3,19 @@ import { GRIP, type Surface } from './course'
 
 export const DT = STEP
 export const LIMIT_SECONDS = TRIAL_CUTOFF * STEP
-export const N = 8
+export type Field = 8 | 10
+export const N = 10
 const TAU = Math.PI * 2
 
 export const trialSeed = seedAt
 export type Result = { lane: number; splits: number[]; finish: number | null; turns: number; peakSpeed: number; impacts: number }
 
-export function race(seed: number, surface: Surface, chaos = false) {
-  const world = bloodWorld(0, GRIP[surface])
+export function race(seed: number, surface: Surface, chaos = false, field: Field = 8) {
+  const world = bloodWorld(field === 10 ? 3 : 0, GRIP[surface])
   world.seed(seed, chaos)
   let tick = 0
   const done = () => tick >= TRIAL_CUTOFF || entrants.every(e => e.finish !== null)
-  const entrants = Array.from({ length: N }, (_, id) => ({ lane: world.frame()[id * FRAME_WIDTH + 6], get finish() {
+  const entrants = Array.from({ length: field }, (_, id) => ({ lane: world.frame()[id * FRAME_WIDTH + 6], get finish() {
     const t = world.frame()[id * FRAME_WIDTH + 10]
     return t < 0 ? null : t
   } }))
@@ -24,7 +25,7 @@ export function race(seed: number, surface: Surface, chaos = false) {
       const view = world.spectate(elapsed, speed, run, reduced)
       tick = view[0]
       return { finished: view[2], target: view[3], complete: view[4] > 0, sector: view[5], settling: view[6] > 0,
-        time: view[7], ids: view.subarray(8, 16), progress: view.subarray(16, 24), event: view[24] }
+        time: view[7], ids: view.subarray(8, 8 + field), progress: view.subarray(18, 18 + field), event: view[28] }
     },
     render: world.render, roundness: world.roundness, snapshot: () => world.frame().slice(),
     step(steps = 1) { if (!done()) tick = world.advance(tick, steps) },
@@ -39,8 +40,8 @@ export function race(seed: number, surface: Surface, chaos = false) {
   }
 }
 
-export function runRace(seed: number, surface: Surface, chaos = false) {
-  const simulation = race(seed, surface, chaos)
+export function runRace(seed: number, surface: Surface, chaos = false, field: Field = 8) {
+  const simulation = race(seed, surface, chaos, field)
   try {
     simulation.step(TRIAL_CUTOFF)
     return simulation.results()

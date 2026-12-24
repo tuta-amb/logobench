@@ -37,10 +37,11 @@ jobs:
         run: |
           "$BLOOD" check
           "$BLOOD" test --engine vm
+      - run: bun scripts/trace.ts
       - run: bun scripts/build-fixtures.ts
       - run: sh scripts/build-blood.sh
       - run: bun scripts/build-art.ts
-      - run: git diff --exit-code -- src/bin/ src/fixtures.ts blood/fixtures.blood
+      - run: git diff --exit-code -- src/bin/ src/fixtures.ts src/shapes.json blood/fixtures.blood
       - run: bun test
       - run: bun run build
       - uses: actions/upload-artifact@v4

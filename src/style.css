@@ -144,7 +144,7 @@ progress { flex: 1; min-width: 4rem; accent-color: #637822; height: .5rem; }
 .matrix .selected { background: #dce6ac; }
 .matrix td:hover { outline: 1px solid #4c5c30; outline-offset: -1px; }
 .lane-caption { display: flex; justify-content: space-between; color: var(--sub); margin-block: .55rem; }
-.lane-chart { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .25rem; }
+.lane-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .25rem; }
 .lane-item { display: grid; gap: .35rem; text-align: center; font: .62rem var(--mono); }
 .lane-stem { height: 5.1rem; background: #eceee2; display: flex; align-items: end; }
 .lane-stem i { background: #8ba449; height: var(--fill); width: 100%; border-top: 1px solid #536218; }

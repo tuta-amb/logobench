@@ -13,14 +13,15 @@ pub fn uniform(mut state: u32) -> f64 {
 }
 
 @export("logo_init")
-pub fn init(mut frame: [f64], seed: u32) -> u32 {
-    if frame.len() < 11 * FRAME_WIDTH { return 0 }
+pub fn init(mut frame: [f64], seed: u32, field: u32) -> u32 {
+    let n = field.to_u64()
+    if (n != 8 && n != MAX_RACERS) || frame.len() < (n + 3) * FRAME_WIDTH { return 0 }
     let state = seed
-    let lanes: [u64; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+    let lanes: [u64; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     for k in 0..3 {
-        frame[(8 + k) * FRAME_WIDTH + 4] = uniform(mut state) * TAU
+        frame[(n + k) * FRAME_WIDTH + 4] = uniform(mut state) * TAU
     }
-    let i: u64 = 7
+    let i = n - 1
     while i > 0 {
         let j = (uniform(mut state) * (i + 1).to_f64()).to_u64()
         let a = lanes[i]
@@ -28,9 +29,9 @@ pub fn init(mut frame: [f64], seed: u32) -> u32 {
         lanes[j] = a
         i -= 1
     }
-    for j in 0..8 {
+    for j in 0..n {
         let p = j * FRAME_WIDTH
-        frame[p] = 1.05 + lanes[j].to_f64() * 11.9 / 7.0 + (uniform(mut state) - 0.5) * 0.16
+        frame[p] = 1.05 + lanes[j].to_f64() * 11.9 / (n - 1).to_f64() + (uniform(mut state) - 0.5) * 0.16
         frame[p + 1] = 0.78 + uniform(mut state) * 0.26
         frame[p + 2] = 0.0
         frame[p + 3] = 0.0
@@ -95,14 +96,14 @@ pub fn advance(config: [f64], mut frame: [f64], gates: [f64], first: u32, steps:
     let rot = moving.to_u64()
     if amt > MAX_OBJECTS || act > rot || rot > amt || config.len() < amt * SHAPE_WIDTH
         || frame.len() < amt * FRAME_WIDTH || gates.len() > 6 { return first }
-    let all: [Pose; 45] = [empty(); 45]
+    let all: [Pose; 47] = [empty(); 47]
     for i in 0..amt { all[i] = pose(config, frame, i) }
     let tick = first
     let end = std.num.min(first + steps, LIMIT)
     while tick < end {
-        if act == 8 { apply_chaos(mut all, mut frame, mut hazard, tick) }
-        let prev_y: [f64; 45] = [0.0; 45]
-        let slip: [f64; 45] = [-1.0; 45]
+        if act == 8 || act == MAX_RACERS { apply_chaos(mut all, mut frame, mut hazard, tick, act) }
+        let prev_y: [f64; 47] = [0.0; 47]
+        let slip: [f64; 47] = [-1.0; 47]
         for i in 0..rot {
             let b = all[i]
             prev_y[i] = b.at.y

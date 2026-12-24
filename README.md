@@ -2,7 +2,7 @@
 
 This branch runs the physics, renderer, spectator timing and batch statistics in Blood 0.0.21 compiled to WASM. The browser shell blits the Blood framebuffer and keeps the controls and tables as HTML. The TypeScript/Planck version stays deployed from `main`; see [the experiment and toolchain notes](blood/NOTES.md).
 
-Eight AI logos, one gravity track. An interactive riff on [Adam Holter’s LogoBench](https://x.com/AdamHoltererer/status/2135527485832081493?s=20), measuring the logos under a simulated physics model, not the models behind them.
+Ten AI logos, one gravity track. An interactive riff on [Adam Holter’s LogoBench](https://x.com/AdamHoltererer/status/2135527485832081493?s=20), measuring the logos under a simulated physics model, not the models behind them.
 
 ## Slop disclaimer
 
@@ -23,7 +23,7 @@ bun run build
 
 ## Chaos mode
 
-Tung Tung Tung Sahur bonks racers, Rate Limit slows them, and Context Overflow scatters them. The seed controls the event order, timing and targets separately from the starting grid. Fresh visits start with Chaos on; old seed links without a `chaos` value run classic mode. New replay links include the setting. Batch charts and CSV show which event touched each entrant, without claiming it caused a DNF.
+Tung Tung Tung Sahur bonks racers, Rate Limit slows them, and Context Overflow scatters them. The seed controls the event order, timing and targets separately from the starting grid. Fresh visits start with Chaos on; old seed links without a `chaos` value run classic mode. New replay links include the setting. Fresh visits use the ten-logo roster with Kimi and NVIDIA. The Field selector keeps the original eight available, and older seed links without a `field` parameter still load the original grid. Batch charts and CSV show which event touched each entrant, without claiming it caused a DNF.
 
 ## What the numbers mean
 
