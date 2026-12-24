@@ -7,7 +7,7 @@ import { interval, quantile, summarize, circularity, type Trial } from './stats'
 export const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
 export const percent = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`
 export const seconds = (t: number | null) => t === null ? '–' : `${t.toFixed(2)} s`
-export const logo = (id: number) => `<img class="logo" width="23" height="23" src="${asset(roster[id].asset)}" alt="" decoding="async">`
+export const logo = (id: number) => `<img class="logo" data-brand="${roster[id].id}" width="23" height="23" src="${asset(roster[id].asset)}" alt="" decoding="async">`
 const ids = roster.map((_, id) => id)
 const tableNames = () => `<tr><th scope="col"><span class="sr-only">Logo</span></th>${ids.map(id => `<th scope="col" title="${roster[id].name}">${logo(id)}<span class="sr-only">${roster[id].name}</span></th>`).join('')}</tr>`
 

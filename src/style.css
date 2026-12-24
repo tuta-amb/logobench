@@ -220,3 +220,8 @@ progress { flex: 1; min-width: 4rem; accent-color: #637822; height: .5rem; }
   .end { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+/* The official OpenAI SVG pads the mark to roughly half the viewBox. */
+.logo[data-brand='openai'] { transform: scale(1.93); }
+@media (max-width: 660px) {
+  .track-overlay { position: static; padding: .25rem .32rem; }
+}
